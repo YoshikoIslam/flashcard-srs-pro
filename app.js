@@ -1260,32 +1260,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             return card;
         }
 
-        function appendDeckGroup(title, list) {
-            const section = document.createElement('div');
-            section.className = 'deck-group-section';
-
-            const h4 = document.createElement('h4');
-            h4.textContent = title;
-            section.appendChild(h4);
-
-            const grid = document.createElement('div');
-            grid.className = 'deck-grid';
-            list.forEach(d => grid.appendChild(createDeckCard(d)));
-            section.appendChild(grid);
-
-            deckListContainer.appendChild(section);
-        }
-
-        if (customDecks.length > 0) {
-            appendDeckGroup(`My Personal Databases (${customDecks.length})`, customDecks);
-        }
-
-        if (builtInDecksList.length > 0) {
-            const label = customDecks.length > 0
-                ? `Built-in / Imported Databases (${builtInDecksList.length})`
-                : `Databases (${builtInDecksList.length})`;
-            appendDeckGroup(label, builtInDecksList);
-        }
+        const grid = document.createElement('div');
+        grid.className = 'deck-grid';
+        [...customDecks, ...builtInDecksList].forEach(d => grid.appendChild(createDeckCard(d)));
+        deckListContainer.appendChild(grid);
 
         updateStartButton();
     }
