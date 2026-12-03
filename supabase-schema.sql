@@ -55,3 +55,63 @@ create policy "Users manage their own flashcards"
   to authenticated
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
+
+-- User SRS & app settings (one row per user)
+create table if not exists public.user_settings (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null unique references auth.users(id) on delete cascade,
+  winning_streak integer not null default 2 check (winning_streak >= 1 and winning_streak <= 10),
+  level_1_days integer not null default 1 check (level_1_days >= 0),
+  level_2_days integer not null default 2 check (level_2_days >= 0),
+  level_3_days integer not null default 5 check (level_3_days >= 0),
+  level_4_days integer not null default 9 check (level_4_days >= 0),
+  level_5_days integer not null default 14 check (level_5_days >= 0),
+  level_6_days integer not null default 20 check (level_6_days >= 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.user_settings enable row level security;
+
+revoke all on table public.user_settings from anon, authenticated;
+grant select, insert, update, delete on table public.user_settings to authenticated;
+
+drop policy if exists "Users manage their own settings" on public.user_settings;
+create policy "Users manage their own settings"
+  on public.user_settings
+  for all
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+-- Daily observation snapshots (one row per user per date)
+create table if not exists public.daily_observation_logs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  log_date date not null,
+  main_count integer not null default 0 check (main_count >= 0),
+  due_count integer not null default 0 check (due_count >= 0),
+  passed_count integer not null default 0 check (passed_count >= 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, log_date)
+);
+
+alter table public.daily_observation_logs
+  add column if not exists passed_count integer not null default 0 check (passed_count >= 0);
+
+create index if not exists daily_observation_logs_owner_date_idx
+  on public.daily_observation_logs (user_id, log_date);
+
+alter table public.daily_observation_logs enable row level security;
+
+revoke all on table public.daily_observation_logs from anon, authenticated;
+grant select, insert, update, delete on table public.daily_observation_logs to authenticated;
+
+drop policy if exists "Users manage their own daily observation logs" on public.daily_observation_logs;
+create policy "Users manage their own daily observation logs"
+  on public.daily_observation_logs
+  for all
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);

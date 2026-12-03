@@ -3,316 +3,1081 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Smart Flashcard Pro - Multi Database Edition</title>
+    <title>Smart Flashcard Pro - Cloud SRS Edition</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --bg-gradient: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            --bg-gradient: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
             --container-bg: #ffffff;
-            --container-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
-            --card-bg: #fdfdfd;
-            --panel-bg: #f9fafc;
-            --panel-border: #d0dbe5;
-            --border-color: #dde4ec;
-            --border-dashed: #dde4ec;
-            
-            --text-primary: #2c3e50;
-            --text-secondary: #7f8c8d;
-            --text-body: #444444;
-            
+            --container-border: #e2e8f0;
+            --container-shadow: 0 20px 45px -12px rgba(15, 23, 42, 0.12), 0 4px 12px -2px rgba(15, 23, 42, 0.05);
+
+            --card-bg: #ffffff;
+            --panel-bg: #f8fafc;
+            --panel-border: #e2e8f0;
+            --surface-muted: #f1f5f9;
+            --border-color: #cbd5e1;
+            --border-subtle: #e2e8f0;
+
+            --text-primary: #0f172a;
+            --text-secondary: #64748b;
+            --text-body: #334155;
+
             --input-bg: #ffffff;
-            --input-border: #bdc3c7;
-            --focus-ring: #3498db;
-            
-            --status-bg: #eaf1f8;
-            --status-text: #34495e;
-            --stat-highlight: #e74c3c;
-            
-            --btn-fail-bg: #e74c3c;
-            --btn-fail-hover: #c0392b;
-            --btn-pass-bg: #27ae60;
-            --btn-pass-hover: #219653;
-            --btn-edit-bg: #16a085;
-            --btn-edit-hover: #138d75;
-            --btn-sync-bg: #2471a3;
-            --btn-sync-hover: #1f618d;
-            --btn-show-bg: #34495e;
-            --btn-show-hover: #2c3e50;
-            --btn-export-bg: #34495e;
-            --btn-export-hover: #2c3e50;
-            --btn-load-more-bg: #8e44ad;
-            --btn-load-more-hover: #7d3c98;
-            --btn-back-bg: #ecf0f1;
-            --btn-back-text: #7f8c8d;
-            --btn-back-hover: #bdc3c7;
-            --btn-delete-bg: #e74c3c;
-            --btn-delete-hover: #c0392b;
-            --btn-create-bg: #8e44ad;
-            --btn-create-hover: #7d3c98;
-            
-            --theme-toggle-bg: #f1f5f9;
-            --theme-toggle-border: #cbd5e1;
-            --theme-toggle-hover: #e2e8f0;
-            
-            --msg-info-bg: #eaf6ff;
-            --msg-info-text: #2980b9;
-            --msg-info-border: #c2dcf2;
-            --msg-success-bg: #e9f7ef;
-            --msg-success-text: #27ae60;
-            --msg-success-border: #d4efdf;
-            --msg-error-bg: #fdedf0;
-            --msg-error-text: #e74c3c;
-            --msg-error-border: #fadbd8;
+            --input-border: #cbd5e1;
+            --focus-ring: #4f46e5;
+            --focus-shadow: rgba(79, 70, 229, 0.18);
+
+            --accent-primary: #4f46e5;
+            --accent-primary-hover: #4338ca;
+            --accent-soft: rgba(79, 70, 229, 0.1);
+            --accent-text: #4338ca;
+
+            --btn-pass-bg: #059669;
+            --btn-pass-hover: #047857;
+            --btn-fail-bg: #dc2626;
+            --btn-fail-hover: #b91c1c;
+
+            --btn-secondary-bg: #f1f5f9;
+            --btn-secondary-hover: #e2e8f0;
+            --btn-secondary-text: #1e293b;
+
+            --btn-ghost-hover: #f1f5f9;
+            --btn-danger-soft-bg: #fef2f2;
+            --btn-danger-soft-text: #dc2626;
+            --btn-danger-soft-border: #fecaca;
+            --btn-danger-soft-hover: #fee2e2;
+
+            --status-bg: #f8fafc;
+            --status-text: #334155;
+            --stat-highlight: #4f46e5;
+
+            --msg-info-bg: #eff6ff;
+            --msg-info-text: #1d4ed8;
+            --msg-info-border: #bfdbfe;
+            --msg-success-bg: #ecfdf5;
+            --msg-success-text: #047857;
+            --msg-success-border: #a7f3d0;
+            --msg-error-bg: #fef2f2;
+            --msg-error-text: #b91c1c;
+            --msg-error-border: #fecaca;
+
+            --dropdown-bg: #ffffff;
+            --dropdown-shadow: 0 18px 38px -8px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.06);
+            --kbd-bg: rgba(255, 255, 255, 0.18);
+            --kbd-border: rgba(255, 255, 255, 0.28);
+            --kbd-outline-bg: #f1f5f9;
+            --kbd-outline-border: #cbd5e1;
+            --kbd-outline-text: #475569;
         }
 
         [data-theme="dark"] {
-            --bg-gradient: linear-gradient(135deg, #090d16 0%, #0f172a 100%);
+            --bg-gradient: linear-gradient(135deg, #070b14 0%, #0f172a 100%);
             --container-bg: #0f172a;
-            --container-shadow: 0 14px 35px rgba(0, 0, 0, 0.45);
-            --card-bg: #1e293b;
-            --panel-bg: #182234;
-            --panel-border: #334155;
+            --container-border: #1e293b;
+            --container-shadow: 0 24px 50px -12px rgba(0, 0, 0, 0.65);
+
+            --card-bg: #162032;
+            --panel-bg: #131c2e;
+            --panel-border: #243247;
+            --surface-muted: #1e293b;
             --border-color: #334155;
-            --border-dashed: #334155;
-            
+            --border-subtle: #1e293b;
+
             --text-primary: #f8fafc;
             --text-secondary: #94a3b8;
             --text-body: #cbd5e1;
-            
+
             --input-bg: #1e293b;
-            --input-border: #475569;
-            --focus-ring: #38bdf8;
-            
-            --status-bg: #1e293b;
-            --status-text: #cbd5e1;
-            --stat-highlight: #f87171;
-            
+            --input-border: #334155;
+            --focus-ring: #6366f1;
+            --focus-shadow: rgba(99, 102, 241, 0.28);
+
+            --accent-primary: #6366f1;
+            --accent-primary-hover: #4f46e5;
+            --accent-soft: rgba(99, 102, 241, 0.16);
+            --accent-text: #a5b4fc;
+
+            --btn-pass-bg: #16a34a;
+            --btn-pass-hover: #15803d;
             --btn-fail-bg: #ef4444;
             --btn-fail-hover: #dc2626;
-            --btn-pass-bg: #22c55e;
-            --btn-pass-hover: #16a34a;
-            --btn-edit-bg: #0d9488;
-            --btn-edit-hover: #14b8a6;
-            --btn-sync-bg: #2563eb;
-            --btn-sync-hover: #1d4ed8;
-            --btn-show-bg: #475569;
-            --btn-show-hover: #334155;
-            --btn-export-bg: #475569;
-            --btn-export-hover: #334155;
-            --btn-load-more-bg: #9333ea;
-            --btn-load-more-hover: #7e22ce;
-            --btn-back-bg: #1e293b;
-            --btn-back-text: #cbd5e1;
-            --btn-back-hover: #334155;
-            --btn-delete-bg: #dc2626;
-            --btn-delete-hover: #b91c1c;
-            --btn-create-bg: #9333ea;
-            --btn-create-hover: #7e22ce;
-            
-            --theme-toggle-bg: #1e293b;
-            --theme-toggle-border: #475569;
-            --theme-toggle-hover: #334155;
-            
+
+            --btn-secondary-bg: #1e293b;
+            --btn-secondary-hover: #334155;
+            --btn-secondary-text: #e2e8f0;
+
+            --btn-ghost-hover: #1e293b;
+            --btn-danger-soft-bg: rgba(239, 68, 68, 0.12);
+            --btn-danger-soft-text: #f87171;
+            --btn-danger-soft-border: rgba(239, 68, 68, 0.3);
+            --btn-danger-soft-hover: rgba(239, 68, 68, 0.22);
+
+            --status-bg: #162032;
+            --status-text: #cbd5e1;
+            --stat-highlight: #818cf8;
+
             --msg-info-bg: rgba(56, 189, 248, 0.12);
             --msg-info-text: #38bdf8;
             --msg-info-border: rgba(56, 189, 248, 0.28);
-            --msg-success-bg: rgba(74, 222, 128, 0.12);
+            --msg-success-bg: rgba(34, 197, 94, 0.12);
             --msg-success-text: #4ade80;
-            --msg-success-border: rgba(74, 222, 128, 0.28);
+            --msg-success-border: rgba(34, 197, 94, 0.28);
             --msg-error-bg: rgba(248, 113, 113, 0.12);
             --msg-error-text: #f87171;
             --msg-error-border: rgba(248, 113, 113, 0.28);
+
+            --dropdown-bg: #162032;
+            --dropdown-shadow: 0 20px 44px -8px rgba(0, 0, 0, 0.7), 0 0 0 1px #334155;
+            --kbd-bg: rgba(255, 255, 255, 0.14);
+            --kbd-border: rgba(255, 255, 255, 0.22);
+            --kbd-outline-bg: #1e293b;
+            --kbd-outline-border: #334155;
+            --kbd-outline-text: #94a3b8;
         }
 
-        * { box-sizing: border-box; transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease; }
+        * { box-sizing: border-box; }
 
         body {
-            font-family: 'Noto Sans Bengali', 'Poppins', sans-serif; display: flex; flex-direction: column;
-            justify-content: flex-start; align-items: center; min-height: 100vh;
-            background: var(--bg-gradient); margin: 0; padding-top: 15px; padding-bottom: 25px; color: var(--text-body);
+            font-family: 'Inter', 'Noto Sans Bengali', -apple-system, BlinkMacSystemFont, sans-serif;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            align-items: center;
+            min-height: 100vh;
+            background: var(--bg-gradient);
+            margin: 0;
+            padding: 24px 16px 36px;
+            color: var(--text-body);
+            line-height: 1.5;
+            transition: background 0.2s ease, color 0.2s ease;
         }
 
+        /* Auth Gate Layout */
+        #auth-gate {
+            width: 100%;
+            min-height: calc(100vh - 60px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .auth-card {
+            background-color: var(--container-bg);
+            border: 1px solid var(--container-border);
+            border-radius: 16px;
+            box-shadow: var(--container-shadow);
+            width: 100%;
+            max-width: 440px;
+            padding: 32px;
+            position: relative;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        .auth-card-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .brand-lockup {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
+        .brand-title {
+            margin: 0;
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            letter-spacing: -0.02em;
+        }
+
+        .brand-subtitle {
+            margin: 2px 0 0;
+            font-size: 0.84rem;
+            color: var(--text-secondary);
+        }
+
+        .form-field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-bottom: 14px;
+            text-align: left;
+        }
+
+        .form-field label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .auth-actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 18px;
+        }
+
+        /* Main App Container */
         .container {
-            background-color: var(--container-bg); padding: 20px 40px; border-radius: 14px;
-            box-shadow: var(--container-shadow); text-align: center; width: 90%; max-width: 800px;
-            animation: fadeIn 0.4s ease-out; position: relative;
+            background-color: var(--container-bg);
+            border: 1px solid var(--container-border);
+            padding: 24px 32px;
+            border-radius: 16px;
+            box-shadow: var(--container-shadow);
+            width: 100%;
+            max-width: 840px;
+            animation: fadeIn 0.3s ease-out;
+            position: relative;
         }
 
         @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(-8px); }
+            from { opacity: 0; transform: translateY(-6px); }
             to { opacity: 1; transform: translateY(0); }
         }
 
-        .setup-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
-        .setup-header h1 { color: var(--text-primary); margin: 0; font-size: 1.85em; text-align: left; }
-        h1 { color: var(--text-primary); margin-top: 0; margin-bottom: 15px; font-size: 2em; }
-        h3 { color: var(--text-primary); }
-        h4 { color: var(--text-primary); margin-top: 10px; margin-bottom: 10px; text-align: left; font-size: 1.1em;}
-
-        .settings-panel { background-color: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 10px; padding: 20px; margin-bottom: 15px; text-align: left; }
-        .setting-group { margin-bottom: 15px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--border-dashed); }
-        .setting-group:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
-        .setting-label { font-weight: 600; color: var(--text-primary); }
-
-        input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="file"], select {
-            padding: 8px 12px; border-radius: 6px; border: 1px solid var(--input-border);
-            font-family: inherit; font-size: 0.95em; background-color: var(--input-bg);
-            color: var(--text-primary); box-sizing: border-box; outline: none;
+        h1, h2, h3, h4 {
+            color: var(--text-primary);
+            margin-top: 0;
+            letter-spacing: -0.015em;
+        }
+        h4 {
+            margin: 14px 0 8px;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+            text-align: left;
         }
 
-        input:focus, select:focus, textarea:focus { border-color: var(--focus-ring); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25); }
-        
-        #start-learning-btn {
-            background-color: var(--btn-pass-bg); color: white; font-size: 1.2em; padding: 12px 30px;
-            border: none; border-radius: 8px; cursor: pointer; font-weight: 600; width: 100%;
-            transition: all 0.2s ease; box-shadow: 0 4px 6px rgba(39, 174, 96, 0.2); font-family: inherit;
-        }
-        #start-learning-btn:hover:not(:disabled) { background-color: var(--btn-pass-hover); transform: translateY(-2px); }
-        #start-learning-btn:disabled { background-color: #94a3b8; cursor: not-allowed; transform: none; box-shadow: none; opacity: 0.6; }
-
-        .header-bar { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 12px; }
-        .header-actions { display: flex; align-items: center; gap: 8px; }
-
-        .theme-toggle-btn {
-            background-color: var(--theme-toggle-bg); border: 1px solid var(--theme-toggle-border); color: var(--text-primary);
-            padding: 7px 12px; border-radius: 8px; cursor: pointer; font-size: 1.05em; display: inline-flex;
-            align-items: center; justify-content: center; transition: all 0.2s ease;
-        }
-        .theme-toggle-btn:hover { background-color: var(--theme-toggle-hover); transform: translateY(-1px); }
-
-        #back-btn { background-color: var(--btn-back-bg); color: var(--btn-back-text); border: 1px solid var(--border-color); padding: 8px 15px; border-radius: 6px; cursor: pointer; font-weight: 600; font-family: inherit; transition: all 0.2s ease; }
-        #back-btn:hover { background-color: var(--btn-back-hover); color: var(--text-primary); }
-
-        #delete-btn { background-color: var(--btn-delete-bg); color: white; border: none; padding: 8px 15px; border-radius: 6px; cursor: pointer; font-weight: 600; font-family: inherit; transition: all 0.2s ease; }
-        #delete-btn:hover { background-color: var(--btn-delete-hover); transform: translateY(-1px); box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
-
-        .status-board { font-size: 1.05em; margin-top: 5px; margin-bottom: 15px; color: var(--status-text); display: flex; justify-content: space-around; align-items: center; padding: 12px; background-color: var(--status-bg); border: 1px solid var(--border-color); border-radius: 8px; font-weight: 600; }
-        #due-count, #total-due, #total-count { color: var(--stat-highlight); }
-        .mobile-label { display: none; }
-        .desktop-label { display: inline; }
-
-        #flashcard-canvas { background-color: var(--card-bg); border: 1px solid var(--border-color); border-radius: 12px; margin-bottom: 15px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08); display: block; margin-left: auto; margin-right: auto; width: 100%; max-width: 700px; aspect-ratio: 2 / 1; height: auto; }
-
-        .controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; width: 100%; margin-top: 10px; margin-bottom: 10px; gap: 8px; }
-        .controls button { color: white; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-size: 0.95em; font-weight: 500; margin: 4px; min-width: 130px; min-height: 44px; transition: transform 0.1s ease, box-shadow 0.2s ease, background-color 0.2s ease; box-shadow: 0 2px 5px rgba(0,0,0,0.12); font-family: inherit; }
-        .controls button:hover { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.18); }
-
-        .feedback-btns { display: flex; flex-direction: column; align-items: center; width: 100%; gap: 10px; margin-top: 10px; margin-bottom: 10px; }
-        .feedback-primary-row { display: flex; width: 100%; max-width: 600px; gap: 12px; justify-content: center; }
-        .feedback-primary-row button { flex: 1; min-height: 48px; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 1.1em; font-weight: 600; font-family: inherit; transition: transform 0.1s ease, box-shadow 0.2s ease, background-color 0.2s ease; box-shadow: 0 3px 8px rgba(0,0,0,0.15); display: flex; align-items: center; justify-content: center; }
-        .feedback-primary-row button:hover { transform: translateY(-2px); box-shadow: 0 5px 12px rgba(0,0,0,0.22); }
-        .feedback-secondary-row { display: flex; width: 100%; justify-content: center; }
-        .feedback-secondary-row button { color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 0.92em; font-weight: 500; padding: 8px 24px; min-height: 40px; min-width: 140px; font-family: inherit; transition: transform 0.1s ease, box-shadow 0.2s ease, background-color 0.2s ease; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
-        .feedback-secondary-row button:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(0,0,0,0.15); }
-
-        #show-answer-btn { background-color: var(--btn-show-bg); min-width: 160px; font-weight: 600; }
-        #show-answer-btn:hover { background-color: var(--btn-show-hover); }
-        #add-gk-btn { background-color: var(--btn-edit-bg); }
-        #add-gk-btn:hover { background-color: var(--btn-edit-hover); }
-        #sync-btn { background-color: var(--btn-sync-bg); font-weight: 600; }
-        #sync-btn:hover { background-color: var(--btn-sync-hover); }
-        #export-btn { background-color: var(--btn-export-bg); }
-        #export-btn:hover { background-color: var(--btn-export-hover); }
-        #load-more-btn { background-color: var(--btn-load-more-bg); display: none; }
-        #load-more-btn:hover { background-color: var(--btn-load-more-hover); }
-        .btn-again { background-color: var(--btn-fail-bg); }
-        .btn-again:hover { background-color: var(--btn-fail-hover); }
-        .btn-good { background-color: var(--btn-pass-bg); }
-        .btn-good:hover { background-color: var(--btn-pass-hover); }
-        #edit-gk-btn { background-color: var(--btn-edit-bg); }
-        #edit-gk-btn:hover { background-color: var(--btn-edit-hover); }
-
-        #message-area { margin-top: 15px; padding: 10px 14px; border-radius: 6px; font-weight: 500; }
-        .info-message { color: var(--msg-info-text); background-color: var(--msg-info-bg); border: 1px solid var(--msg-info-border); }
-        .success-message { color: var(--msg-success-text); background-color: var(--msg-success-bg); border: 1px solid var(--msg-success-border); }
-        .error-message { color: var(--msg-error-text); background-color: var(--msg-error-bg); border: 1px solid var(--msg-error-border); }
-
-        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.6); backdrop-filter: blur(2px); justify-content: center; align-items: center; }
-        .modal-content { background-color: var(--container-bg); border: 1px solid var(--border-color); padding: 22px; border-radius: 12px; width: 90%; max-width: 500px; box-shadow: 0 12px 35px rgba(0,0,0,0.3); text-align: left; animation: fadeIn 0.3s ease; }
-        .modal-content h3 { margin-top: 0; margin-bottom: 12px; color: var(--text-primary); }
-        .modal-content textarea { width: 100%; height: 130px; padding: 12px; margin-bottom: 15px; border-radius: 8px; border: 1px solid var(--input-border); background-color: var(--input-bg); color: var(--text-primary); font-family: inherit; font-size: 0.95em; resize: vertical; outline: none; }
-        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
-        .modal-actions button { padding: 8px 18px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-family: inherit; color: white; transition: all 0.2s ease; }
-        #btn-modal-save { background-color: var(--btn-pass-bg); }
-        #btn-modal-save:hover { background-color: var(--btn-pass-hover); }
-        #btn-modal-cancel { background-color: #64748b; }
-        #btn-modal-cancel:hover { background-color: #475569; }
-
-        /* Winning Streak Toggle Styles */
-        .streak-toggle-container {
+        /* Header & Corner Menu */
+        .setup-header {
             display: flex;
-            background-color: var(--status-bg);
-            border: 1px solid var(--border-color);
-            border-radius: 10px;
-            padding: 5px;
-            gap: 6px;
-            margin: 16px 0;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding-bottom: 18px;
+            margin-bottom: 20px;
+            border-bottom: 1px solid var(--border-subtle);
         }
-        .streak-toggle-btn {
-            flex: 1;
-            padding: 12px 10px;
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .menu-wrapper {
+            position: relative;
+        }
+
+        .corner-menu-dropdown {
+            position: absolute;
+            right: 0;
+            top: calc(100% + 8px);
+            width: 270px;
+            background-color: var(--dropdown-bg);
+            border-radius: 12px;
+            box-shadow: var(--dropdown-shadow);
+            padding: 6px;
+            z-index: 900;
+            display: none;
+            animation: fadeIn 0.15s ease-out;
+        }
+        .corner-menu-dropdown.open {
+            display: block;
+        }
+
+        .menu-user-info {
+            padding: 10px 12px 8px;
+            text-align: left;
+        }
+        .menu-user-label {
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+            font-weight: 600;
+        }
+        .menu-user-email {
+            font-size: 0.84rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-top: 2px;
+        }
+
+        .menu-divider {
+            height: 1px;
+            background-color: var(--border-subtle);
+            margin: 6px 4px;
+        }
+
+        .menu-item {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
             border: none;
             border-radius: 8px;
-            font-family: inherit;
-            font-size: 1.05em;
-            font-weight: 600;
-            cursor: pointer;
-            background-color: transparent;
-            color: var(--text-secondary);
-            transition: all 0.2s ease;
-        }
-        .streak-toggle-btn:hover:not(.active) {
+            background: transparent;
             color: var(--text-primary);
-            background-color: var(--border-color);
+            font-family: inherit;
+            font-size: 0.9rem;
+            font-weight: 500;
+            text-align: left;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease;
         }
-        .streak-toggle-btn.active {
-            background-color: var(--btn-pass-bg);
-            color: #ffffff;
-            box-shadow: 0 2px 8px rgba(39, 174, 96, 0.3);
+        .menu-item:hover {
+            background-color: var(--btn-ghost-hover);
+        }
+        .menu-item-danger {
+            color: var(--btn-danger-soft-text);
+        }
+        .menu-item-danger:hover {
+            background-color: var(--btn-danger-soft-bg);
+        }
+
+        /* Panels & Inputs */
+        .settings-panel {
+            background-color: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 12px;
+            padding: 18px 20px;
+            margin-bottom: 16px;
+            text-align: left;
+        }
+
+        .panel-header-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .setting-group {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .setting-label {
+            font-weight: 600;
+            font-size: 0.95rem;
+            color: var(--text-primary);
+        }
+
+        input[type="text"],
+        input[type="email"],
+        input[type="password"],
+        input[type="number"],
+        input[type="file"],
+        select,
+        textarea {
+            padding: 9px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--input-border);
+            font-family: inherit;
+            font-size: 0.92rem;
+            background-color: var(--input-bg);
+            color: var(--text-primary);
+            outline: none;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        input:focus, select:focus, textarea:focus {
+            border-color: var(--focus-ring);
+            box-shadow: 0 0 0 3px var(--focus-shadow);
         }
 
         input[type="file"] { width: 100%; }
         input[type="number"], select { max-width: 100%; }
-        
-        .db-action-btn { background: none; border: none; font-size: 1.1em; cursor: pointer; padding: 4px; border-radius: 4px; color: var(--text-secondary); transition: all 0.2s ease; min-width: 0; min-height: 0; box-shadow: none; margin: 0; }
-        .db-action-btn:hover { color: var(--text-primary); background-color: var(--border-color); transform: none; box-shadow: none; }
+
+        /* Deck Card Grid */
+        .deck-group-section {
+            margin-bottom: 14px;
+        }
+        .deck-group-section:last-child {
+            margin-bottom: 0;
+        }
+        .deck-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+        .deck-card {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 14px 16px;
+            border: 1.5px solid var(--border-subtle);
+            border-radius: 12px;
+            background-color: var(--container-bg);
+            cursor: pointer;
+            user-select: none;
+            transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+        }
+        .deck-card:hover {
+            border-color: var(--border-color);
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+        }
+        .deck-card.selected {
+            border-color: var(--accent-primary);
+            background-color: var(--accent-soft);
+            box-shadow: 0 0 0 1px var(--accent-primary), 0 4px 14px rgba(79, 70, 229, 0.12);
+        }
+        .deck-card-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .deck-card-title-wrap {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            min-width: 0;
+        }
+        .deck-checkbox {
+            width: 17px;
+            height: 17px;
+            margin: 3px 0 0;
+            accent-color: var(--accent-primary);
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .deck-card-title {
+            font-weight: 600;
+            font-size: 0.95rem;
+            color: var(--text-primary);
+            line-height: 1.35;
+            word-break: break-word;
+        }
+        .deck-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 10px;
+        }
+        .deck-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            line-height: 1.3;
+        }
+        .badge-due {
+            background-color: var(--accent-soft);
+            color: var(--accent-text);
+            border: 1px solid rgba(79, 70, 229, 0.22);
+        }
+        .badge-done {
+            background-color: var(--msg-success-bg);
+            color: var(--msg-success-text);
+            border: 1px solid var(--msg-success-border);
+        }
+        .badge-neutral {
+            background-color: var(--surface-muted);
+            color: var(--text-secondary);
+            border: 1px solid var(--border-subtle);
+        }
+        .deck-limit-control {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px solid var(--border-subtle);
+            cursor: default;
+        }
+        .deck-limit-meta {
+            display: flex;
+            flex-direction: column;
+            gap: 1px;
+        }
+        .deck-limit-label {
+            font-size: 0.8rem;
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+        .deck-limit-hint {
+            font-size: 0.72rem;
+            color: var(--text-secondary);
+        }
+        .deck-limit-input {
+            width: 70px !important;
+            padding: 5px 8px !important;
+            text-align: center;
+            font-weight: 600;
+        }
+
+        /* Sticky Summary & Start Bar */
+        .sticky-start-bar {
+            position: sticky;
+            bottom: 12px;
+            z-index: 40;
+            margin-top: 16px;
+            padding: 14px 18px;
+            border-radius: 12px;
+            background-color: var(--container-bg);
+            border: 1px solid var(--border-color);
+            box-shadow: 0 10px 28px -6px rgba(15, 23, 42, 0.16);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+        .sticky-summary {
+            text-align: left;
+            min-width: 0;
+        }
+        .sticky-summary-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+        .sticky-summary-sub {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-top: 2px;
+        }
+        .sticky-start-bar #start-learning-btn {
+            width: auto;
+            min-width: 170px;
+            flex-shrink: 0;
+        }
+
+        /* Manage / Edit Databases Modal */
+        .manage-deck-actions {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 14px;
+        }
+        .manage-deck-info {
+            padding: 10px 12px;
+            border-radius: 8px;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            font-size: 0.84rem;
+            color: var(--text-secondary);
+            margin-top: 8px;
+        }
+
+        /* Unified Button System */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            border-radius: 9px;
+            font-family: inherit;
+            font-size: 0.92rem;
+            font-weight: 600;
+            padding: 9px 16px;
+            min-height: 40px;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+            text-decoration: none;
+        }
+        .btn:focus-visible {
+            outline: none;
+            box-shadow: 0 0 0 3px var(--focus-shadow);
+        }
+        .btn:active:not(:disabled) {
+            transform: translateY(1px);
+        }
+        .btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+            transform: none !important;
+            box-shadow: none !important;
+        }
+        .btn-sm {
+            padding: 6px 12px;
+            min-height: 34px;
+            font-size: 0.84rem;
+            border-radius: 8px;
+        }
+        .btn-lg {
+            padding: 13px 24px;
+            min-height: 48px;
+            font-size: 1rem;
+        }
+
+        .btn-primary {
+            background-color: var(--accent-primary);
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(79, 70, 229, 0.25);
+        }
+        .btn-primary:hover:not(:disabled) {
+            background-color: var(--accent-primary-hover);
+            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.32);
+        }
+
+        .btn-secondary {
+            background-color: var(--btn-secondary-bg);
+            color: var(--btn-secondary-text);
+            border-color: var(--border-subtle);
+        }
+        .btn-secondary:hover:not(:disabled) {
+            background-color: var(--btn-secondary-hover);
+            border-color: var(--border-color);
+        }
+
+        .btn-outline {
+            background-color: transparent;
+            color: var(--text-primary);
+            border-color: var(--border-color);
+        }
+        .btn-outline:hover:not(:disabled) {
+            background-color: var(--btn-ghost-hover);
+        }
+
+        .btn-ghost {
+            background-color: transparent;
+            color: var(--text-secondary);
+            border-color: transparent;
+        }
+        .btn-ghost:hover:not(:disabled) {
+            background-color: var(--btn-ghost-hover);
+            color: var(--text-primary);
+        }
+
+        .btn-success {
+            background-color: var(--btn-pass-bg);
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
+        }
+        .btn-success:hover:not(:disabled) {
+            background-color: var(--btn-pass-hover);
+            box-shadow: 0 4px 12px rgba(5, 150, 105, 0.32);
+        }
+
+        .btn-danger {
+            background-color: var(--btn-fail-bg);
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(220, 38, 38, 0.25);
+        }
+        .btn-danger:hover:not(:disabled) {
+            background-color: var(--btn-fail-hover);
+            box-shadow: 0 4px 12px rgba(220, 38, 38, 0.32);
+        }
+
+        .btn-danger-soft {
+            background-color: var(--btn-danger-soft-bg);
+            color: var(--btn-danger-soft-text);
+            border-color: var(--btn-danger-soft-border);
+        }
+        .btn-danger-soft:hover:not(:disabled) {
+            background-color: var(--btn-danger-soft-hover);
+        }
+
+        .db-action-btn {
+            background: transparent;
+            border: 1px solid var(--border-subtle);
+            padding: 4px 9px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+        .db-action-btn:hover {
+            color: var(--text-primary);
+            background-color: var(--surface-muted);
+            border-color: var(--border-color);
+        }
+        .db-action-btn.danger:hover {
+            color: var(--btn-danger-soft-text);
+            background-color: var(--btn-danger-soft-bg);
+            border-color: var(--btn-danger-soft-border);
+        }
+
+        .kbd-hint {
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 5px;
+            background-color: var(--kbd-bg);
+            border: 1px solid var(--kbd-border);
+            letter-spacing: 0.02em;
+        }
+        .btn-outline .kbd-hint,
+        .btn-secondary .kbd-hint {
+            background-color: var(--kbd-outline-bg);
+            border-color: var(--kbd-outline-border);
+            color: var(--kbd-outline-text);
+        }
+
+        #start-learning-btn {
+            width: 100%;
+        }
+
+        /* Status & Messages */
+        .info-message, .success-message, .error-message {
+            padding: 10px 14px;
+            border-radius: 9px;
+            font-size: 0.88rem;
+            font-weight: 500;
+            text-align: left;
+        }
+        .info-message {
+            color: var(--msg-info-text);
+            background-color: var(--msg-info-bg);
+            border: 1px solid var(--msg-info-border);
+        }
+        .success-message {
+            color: var(--msg-success-text);
+            background-color: var(--msg-success-bg);
+            border: 1px solid var(--msg-success-border);
+        }
+        .error-message {
+            color: var(--msg-error-text);
+            background-color: var(--msg-error-bg);
+            border: 1px solid var(--msg-error-border);
+        }
+
+        #message-area { margin-top: 14px; text-align: center; }
+
+        /* Player Page */
+        .header-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            margin-bottom: 14px;
+        }
+
+        .status-board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 10px;
+            margin-bottom: 12px;
+        }
+        .stat-tile {
+            background-color: var(--status-bg);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 10px 12px;
+            text-align: center;
+        }
+        .stat-label {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            display: block;
+        }
+        .stat-value {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--stat-highlight);
+            display: block;
+            margin-top: 2px;
+        }
+        .mobile-label { display: none; }
+        .desktop-label { display: inline; }
+
+        .progress-track {
+            width: 100%;
+            max-width: 700px;
+            height: 6px;
+            background-color: var(--surface-muted);
+            border-radius: 999px;
+            margin: 0 auto 14px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: var(--accent-primary);
+            border-radius: 999px;
+            transition: width 0.25s ease;
+        }
+
+        #flashcard-canvas {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            margin-bottom: 16px;
+            box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+            display: block;
+            margin-left: auto;
+            margin-right: auto;
+            width: 100%;
+            max-width: 700px;
+            aspect-ratio: 2 / 1;
+            height: auto;
+        }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            margin: 10px 0;
+            gap: 10px;
+        }
+
+        .feedback-btns {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            gap: 10px;
+            margin: 10px 0;
+        }
+        .feedback-primary-row {
+            display: flex;
+            width: 100%;
+            max-width: 600px;
+            gap: 12px;
+            justify-content: center;
+        }
+        .feedback-primary-row button {
+            flex: 1;
+            min-height: 48px;
+            font-size: 1.02rem;
+        }
+        .feedback-secondary-row {
+            display: flex;
+            width: 100%;
+            justify-content: center;
+        }
+
+        #load-more-btn { display: none; }
+
+        /* Modals */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            inset: 0;
+            background-color: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(4px);
+            justify-content: center;
+            align-items: center;
+            padding: 16px;
+        }
+        .modal-content {
+            background-color: var(--container-bg);
+            border: 1px solid var(--border-color);
+            padding: 24px;
+            border-radius: 14px;
+            width: 100%;
+            max-width: 520px;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 24px 48px rgba(0, 0, 0, 0.35);
+            text-align: left;
+            animation: fadeIn 0.2s ease-out;
+        }
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .modal-header h3 {
+            margin: 0;
+            font-size: 1.15rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .modal-content textarea {
+            width: 100%;
+            height: 130px;
+            margin-bottom: 14px;
+            resize: vertical;
+        }
+        .modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 16px;
+        }
+
+        /* Settings Modal Grid */
+        .settings-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+            margin-top: 10px;
+        }
+        .settings-field {
+            background-color: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 10px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .settings-field label {
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+        .settings-field input {
+            width: 100%;
+        }
+
+        /* Data Observation Modal */
+        .observation-modal-content {
+            max-width: 840px;
+        }
+        .obs-section-title {
+            font-size: 0.96rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin: 18px 0 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .obs-table-wrap {
+            width: 100%;
+            overflow-x: auto;
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            background-color: var(--panel-bg);
+        }
+        table.obs-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.88rem;
+            text-align: left;
+        }
+        table.obs-table th,
+        table.obs-table td {
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--border-subtle);
+            white-space: nowrap;
+        }
+        table.obs-table th {
+            background-color: var(--surface-muted);
+            color: var(--text-secondary);
+            font-weight: 600;
+            font-size: 0.8rem;
+        }
+        table.obs-table tbody tr:last-child td {
+            border-bottom: none;
+        }
+        table.obs-table tbody tr:hover {
+            background-color: var(--accent-soft);
+        }
+        .num-col { text-align: right !important; font-variant-numeric: tabular-nums; }
+        .val-pos { color: var(--btn-pass-bg); font-weight: 600; }
+        .val-neg { color: var(--btn-fail-bg); font-weight: 600; }
+        .val-neutral { color: var(--text-secondary); }
+        .today-row { background-color: var(--accent-soft); font-weight: 600; }
+
+        #rename-modal,
+        #bulk-edit-modal {
+            z-index: 1050;
+        }
+        #confirm-modal {
+            z-index: 1100;
+        }
+
+        /* Toast Notifications */
+        #toast-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-width: 360px;
+            pointer-events: none;
+        }
+        .toast {
+            pointer-events: auto;
+            padding: 12px 16px;
+            border-radius: 10px;
+            font-size: 0.88rem;
+            font-weight: 500;
+            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+            border: 1px solid var(--border-color);
+            background-color: var(--container-bg);
+            color: var(--text-primary);
+            animation: fadeIn 0.2s ease-out;
+        }
+        .toast.success { border-left: 4px solid var(--btn-pass-bg); }
+        .toast.error { border-left: 4px solid var(--btn-fail-bg); }
+        .toast.info { border-left: 4px solid var(--accent-primary); }
 
         @media (max-width: 768px) {
-            .container { padding: 18px 24px; width: 95%; }
-            .status-board { font-size: 0.95em; padding: 10px; }
+            .container { padding: 18px 20px; }
         }
         @media (max-width: 600px) {
-            .container { padding: 12px 14px; }
-            h1 { font-size: 1.45em; margin-bottom: 10px; }
-            .setup-header h1 { font-size: 1.45em; }
-            .status-board { font-size: 0.88em; padding: 8px 10px; gap: 5px; justify-content: space-between; margin-bottom: 12px; }
+            body { padding: 12px 10px 24px; }
+            .auth-card { padding: 22px 18px; }
+            .container { padding: 14px; border-radius: 12px; }
+            .brand-title { font-size: 1.15rem; }
             .desktop-label { display: none; }
             .mobile-label { display: inline; }
-            #back-btn, #delete-btn { padding: 6px 12px; font-size: 0.9em; }
-            .theme-toggle-btn { padding: 6px 10px; font-size: 0.95em; }
+            .stat-tile { padding: 8px 6px; }
+            .stat-value { font-size: 1.05rem; }
             #flashcard-canvas { max-width: 480px; aspect-ratio: 1 / 1; }
-            .controls button { min-width: 45%; margin: 3px; padding: 10px 10px; font-size: 0.88em; flex: 1; }
-            #show-answer-btn { width: 100%; min-width: 100%; font-size: 1.05em; min-height: 48px; }
-            .feedback-primary-row { gap: 10px; }
-            .feedback-primary-row button { min-height: 50px; font-size: 1.15em; }
-            .feedback-secondary-row button { width: 70%; min-height: 42px; }
+            .controls button { min-width: 46%; flex: 1; }
+            #show-answer-btn { width: 100%; min-width: 100%; min-height: 48px; }
+            .feedback-primary-row button { min-height: 50px; }
+            .settings-grid { grid-template-columns: 1fr; }
+            .deck-grid { grid-template-columns: 1fr; }
+            .sticky-start-bar { flex-direction: column; align-items: stretch; text-align: center; gap: 10px; padding: 12px 14px; }
+            .sticky-summary { text-align: center; }
+            .sticky-start-bar #start-learning-btn { width: 100%; }
+            .manage-deck-actions { grid-template-columns: 1fr; }
+            .kbd-hint { display: none; }
         }
     </style>
     <script>
         function applyAppTheme(theme) {
             document.documentElement.setAttribute('data-theme', theme);
-            try { localStorage.setItem('sfp_theme', theme); } catch(e) {}
+            try { localStorage.setItem('sfp_theme', theme); } catch (e) {}
             var isDark = (theme === 'dark');
-            var icon = isDark ? '☀️' : '🌙';
+            var label = isDark ? 'Light Mode' : 'Dark Mode';
             var title = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
-            
-            var b1 = document.getElementById('theme-toggle-btn');
-            var b2 = document.getElementById('setup-theme-toggle-btn');
-            if (b1) { b1.textContent = icon; b1.title = title; }
-            if (b2) { b2.textContent = icon; b2.title = title; }
-            
+
+            ['theme-toggle-btn', 'setup-theme-toggle-btn', 'auth-theme-toggle-btn'].forEach(function(id) {
+                var btn = document.getElementById(id);
+                if (btn) {
+                    btn.textContent = label;
+                    btn.title = title;
+                    btn.setAttribute('aria-label', title);
+                }
+            });
+
             if (typeof window.onThemeChanged === 'function') {
                 window.onThemeChanged(theme);
             }
@@ -327,213 +1092,449 @@
         (function() {
             var saved = 'light';
             try {
-                saved = localStorage.getItem('sfp_theme') || 
+                saved = localStorage.getItem('sfp_theme') ||
                     (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-            } catch(e) {}
+            } catch (e) {}
             document.documentElement.setAttribute('data-theme', saved);
-            
+
             window.addEventListener('DOMContentLoaded', function() {
                 applyAppTheme(saved);
-                var b1 = document.getElementById('theme-toggle-btn');
-                var b2 = document.getElementById('setup-theme-toggle-btn');
-                if (b1) b1.onclick = toggleTheme;
-                if (b2) b2.onclick = toggleTheme;
+                ['theme-toggle-btn', 'setup-theme-toggle-btn', 'auth-theme-toggle-btn'].forEach(function(id) {
+                    var btn = document.getElementById(id);
+                    if (btn) btn.onclick = toggleTheme;
+                });
             });
         })();
     </script>
 </head>
 <body>
-    <div class="container">
-        
+
+    <!-- Auth Gate (Visible ONLY when logged out) -->
+    <div id="auth-gate">
+        <div class="auth-card" id="account-panel">
+            <div class="auth-card-top">
+                <div class="brand-lockup">
+                    <h1 class="brand-title">Smart Flashcard Pro</h1>
+                    <p class="brand-subtitle">Cloud Spaced Repetition System</p>
+                </div>
+                <button id="auth-theme-toggle-btn" class="btn btn-outline btn-sm" type="button" title="Toggle Dark/Light Mode" aria-label="Toggle Theme">Dark Mode</button>
+            </div>
+
+            <div id="auth-status" class="info-message" style="margin-bottom: 16px;">Sign in or create an account to sync progress across devices.</div>
+
+            <div class="form-field">
+                <label for="auth-email">Email Address</label>
+                <input type="email" id="auth-email" placeholder="you@example.com" autocomplete="username">
+            </div>
+            <div class="form-field">
+                <label for="auth-password">Password</label>
+                <input type="password" id="auth-password" placeholder="Minimum 8 characters" autocomplete="current-password">
+            </div>
+
+            <div class="auth-actions">
+                <button type="button" id="login-btn" class="btn btn-primary">Sign In</button>
+                <button type="button" id="signup-btn" class="btn btn-secondary">Create Account</button>
+            </div>
+            <div id="auth-feedback" aria-live="polite" style="font-size:0.86rem; margin-top:12px; min-height: 20px;"></div>
+        </div>
+    </div>
+
+    <!-- Main App Shell (Visible ONLY when logged in) -->
+    <div class="container" id="app-shell" style="display: none;">
+
         <div id="setup-page">
             <div class="setup-header">
-                <h1>Smart Flashcard Pro</h1>
-                <button id="setup-theme-toggle-btn" class="theme-toggle-btn" type="button" onclick="toggleTheme()" title="Toggle Dark/Light Mode">🌙</button>
-            </div>
+                <div class="brand-lockup">
+                    <h1 class="brand-title">Smart Flashcard Pro</h1>
+                    <p class="brand-subtitle">Select databases and start your daily review</p>
+                </div>
 
-            <div class="settings-panel" id="account-panel">
-                <h3 style="margin-top:0;">Cloud Account</h3>
-                <div id="auth-status" class="info-message" style="margin:0 0 12px;">Connect to your account to sync progress across devices.</div>
-                <div class="setting-group" style="border-bottom:none;">
-                    <input type="email" id="auth-email" placeholder="Email address" autocomplete="username" style="flex:1; min-width:180px;">
-                    <input type="password" id="auth-password" placeholder="Password" autocomplete="current-password" style="flex:1; min-width:180px;">
-                </div>
-                <div class="controls" style="margin:0; justify-content:flex-start;">
-                    <button type="button" id="login-btn" style="background:#2471a3;">Login</button>
-                    <button type="button" id="signup-btn" style="background:#16a085;">Create Account</button>
-                    <button type="button" id="logout-btn" style="background:#7f8c8d; display:none;">Logout</button>
-                </div>
-                <div id="auth-feedback" aria-live="polite" style="font-size:0.9em; margin-top:8px;"></div>
-            </div>
-            
-            <div class="settings-panel" id="personal-db-panel" style="display: none; border: 1px solid var(--focus-ring);">
-                <h3 style="margin-top:0;">Create Personal Database</h3>
-                <div class="setting-group">
-                    <input type="text" id="create-db-name" placeholder="Enter Database Name..." style="flex:1; min-width:200px;">
-                </div>
-                <div class="setting-group" style="align-items: flex-start; border-bottom: none; margin-bottom: 0;">
-                    <div style="flex:1; display:flex; flex-direction:column; gap:8px;">
-                        <input type="file" id="create-db-file" accept=".txt">
-                        <span style="font-size: 0.85em; text-align: center; color: var(--text-secondary);">— OR —</span>
-                        <textarea id="create-db-text" placeholder="Paste TXT content here (Question > Answer...)" style="height: 80px; resize: vertical;"></textarea>
-                    </div>
-                </div>
-                <div id="create-db-feedback" aria-live="polite" style="font-size:0.9em; margin-top:10px; margin-bottom:10px;"></div>
-                <div class="controls" style="margin:0; justify-content:flex-end;">
-                    <button type="button" id="create-db-btn" style="background:var(--btn-create-bg);">Create Database</button>
-                </div>
-            </div>
+                <div class="header-actions">
+                    <button id="setup-theme-toggle-btn" class="btn btn-outline btn-sm" type="button" title="Toggle Dark/Light Mode" aria-label="Toggle Theme">Dark Mode</button>
 
-            <div class="settings-panel">
-                <div class="setting-group" style="border-bottom:none; padding-bottom:0;">
-                    <span class="setting-label">1. Select Databases & Hard Limits:</span>
-                    <div style="width:100%; display:flex; justify-content:flex-end; margin-top:5px;">
-                        <button type="button" id="browse-catalogue-btn" style="background:var(--btn-edit-bg); color:white; border:none; padding:6px 12px; border-radius:6px; font-size:0.85em; cursor:pointer; display:none;">Browse Built-in Databases</button>
-                    </div>
-                    <div id="deck-list-container" style="width:100%; margin-top:10px;">
-                        <p style="font-size:0.9em; color:var(--text-secondary);">Login to load datasets...</p>
+                    <div class="menu-wrapper" id="corner-menu-wrapper">
+                        <button id="corner-menu-btn" class="btn btn-outline btn-sm" type="button" aria-haspopup="true" aria-expanded="false" title="Open Menu">Menu</button>
+
+                        <div id="corner-menu-dropdown" class="corner-menu-dropdown" role="menu">
+                            <div class="menu-user-info">
+                                <div class="menu-user-label">Signed in as</div>
+                                <div class="menu-user-email" id="menu-user-email">user@example.com</div>
+                            </div>
+                            <div class="menu-divider"></div>
+
+                            <button type="button" class="menu-item" id="menu-create-db-btn" role="menuitem">Personal Database Creation</button>
+                            <button type="button" class="menu-item" id="menu-manage-decks-btn" role="menuitem">Edit Databases</button>
+                            <button type="button" class="menu-item" id="menu-settings-btn" role="menuitem">Settings</button>
+                            <button type="button" class="menu-item" id="menu-observation-btn" role="menuitem">Data Observation</button>
+                            <button type="button" class="menu-item" id="menu-export-score-btn" role="menuitem">Export Specific Score Cards</button>
+
+                            <div class="menu-divider"></div>
+
+                            <button type="button" class="menu-item menu-item-danger" id="logout-btn" role="menuitem">Logout</button>
+                        </div>
                     </div>
                 </div>
             </div>
 
             <div class="settings-panel">
-                <div class="setting-group">
-                    <span class="setting-label">2. Winning Streak (Level 0):</span>
-                    <div style="display: flex; gap: 10px;">
-                        <div style="text-align: center;">
-                            <label style="display:block; font-size:0.8em; color:var(--text-secondary);">Pass Target</label>
-                            <input type="number" id="streak-threshold" value="2" min="1" max="10" style="width: 70px;">
-                        </div>
-                    </div>
+                <div class="panel-header-row">
+                    <span class="setting-label">Select Databases &amp; Hard Limits</span>
                 </div>
-
-                <div class="setting-group">
-                    <span class="setting-label">3. Export Specific Score Cards:</span>
-                    <div style="display: flex; gap: 10px; align-items: flex-end;">
-                        <div>
-                            <label style="display:block; font-size:0.8em; color:var(--text-secondary);">Score Below (<)</label>
-                            <input type="number" id="export-max-score" value="0" style="width: 70px;">
-                        </div>
-                        <button id="export-low-score-btn" style="background-color: var(--btn-fail-bg); color: white; border: none; padding: 8px 15px; border-radius: 6px; cursor: pointer; height: 38px;">Export .txt</button>
-                    </div>
+                <div id="deck-list-container">
+                    <p style="font-size:0.9rem; color:var(--text-secondary); margin:0;">Loading your databases...</p>
                 </div>
             </div>
 
-            <button id="start-learning-btn" disabled>Select Database to Start 🚀</button>
-            <div id="message-area" class="info-message">Select one or multiple databases to start your session.</div>
+            <div id="message-area" class="info-message" style="display:none; margin-top: 12px;"></div>
+
+            <div class="sticky-start-bar" id="sticky-start-bar">
+                <div class="sticky-summary">
+                    <div class="sticky-summary-title" id="sticky-summary-title">No databases selected</div>
+                    <div class="sticky-summary-sub" id="sticky-summary-sub">Click any database card above to select</div>
+                </div>
+                <button id="start-learning-btn" class="btn btn-primary btn-lg" disabled>
+                    <span>Select Database</span>
+                </button>
+            </div>
         </div>
 
         <div id="player-page" style="display: none;">
-            
+
             <div class="header-bar">
-                <button id="back-btn">⬅ Settings</button>
+                <button id="back-btn" class="btn btn-outline btn-sm" type="button">Back to Settings</button>
                 <div class="header-actions">
-                    <button id="theme-toggle-btn" class="theme-toggle-btn" type="button" onclick="toggleTheme()" title="Toggle Dark/Light Mode">🌙</button>
-                    <button id="delete-btn" style="display: none;" title="Permanently delete this card">Delete 🗑️</button>
+                    <button id="theme-toggle-btn" class="btn btn-outline btn-sm" type="button" title="Toggle Dark/Light Mode" aria-label="Toggle Theme">Dark Mode</button>
+                    <button id="delete-btn" class="btn btn-danger-soft btn-sm" type="button" style="display: none;" title="Permanently delete this card">Delete</button>
                 </div>
             </div>
-            
-            <div id="cloud-sync-status" class="info-message" style="margin:0 0 10px;">Cloud sync is ready when you sign in.</div>
+
+            <div id="cloud-sync-status" class="info-message" style="margin:0 0 10px;">Cloud sync is ready.</div>
+
             <div class="status-board">
-                <div>
-                    <span class="desktop-label">Session Queue:</span>
-                    <span class="mobile-label">Q:</span>
-                    <span id="due-count">0</span>
+                <div class="stat-tile">
+                    <span class="stat-label"><span class="desktop-label">Session Queue</span><span class="mobile-label">Queue</span></span>
+                    <span class="stat-value" id="due-count">0</span>
                 </div>
-                <div>
-                    <span class="desktop-label">Total Due Today:</span>
-                    <span class="mobile-label">Due:</span>
-                    <span id="total-due">0</span>
+                <div class="stat-tile">
+                    <span class="stat-label"><span class="desktop-label">Total Due Today</span><span class="mobile-label">Due Today</span></span>
+                    <span class="stat-value" id="total-due">0</span>
                 </div>
-                <div>
-                    <span class="desktop-label">Total DB:</span>
-                    <span class="mobile-label">DB:</span>
-                    <span id="total-count">0</span>
+                <div class="stat-tile">
+                    <span class="stat-label"><span class="desktop-label">Total DB</span><span class="mobile-label">Total DB</span></span>
+                    <span class="stat-value" id="total-count">0</span>
                 </div>
+            </div>
+
+            <div class="progress-track" aria-label="Session chunk progress">
+                <div class="progress-fill" id="session-progress-fill"></div>
             </div>
 
             <canvas id="flashcard-canvas" width="700" height="350"></canvas>
 
             <div class="controls" id="main-controls" style="display: none;">
-                <button id="show-answer-btn">Show Answer 👀</button>
-                <button id="add-gk-btn">Add GK ➕</button>
-                <button id="sync-btn">Save to Cloud ☁️</button>
-                <button id="export-btn">Download Backup 💾</button>
-                <button id="load-more-btn">Load Next Chunk 🔄</button>
+                <button id="show-answer-btn" class="btn btn-primary" type="button">
+                    <span>Show Answer</span>
+                    <span class="kbd-hint">R-Alt</span>
+                </button>
+                <button id="add-gk-btn" class="btn btn-secondary" type="button">
+                    <span>Add GK</span>
+                </button>
+                <button id="sync-btn" class="btn btn-outline" type="button">
+                    <span>Save to Cloud</span>
+                    <span class="kbd-hint">R-Ctrl</span>
+                </button>
+                <button id="export-btn" class="btn btn-outline" type="button">
+                    <span>Download Backup</span>
+                </button>
+                <button id="load-more-btn" class="btn btn-primary" type="button">
+                    <span>Load Next Chunk</span>
+                </button>
             </div>
 
             <div id="feedback-btns-2" class="feedback-btns" style="display: none;">
                 <div class="feedback-primary-row">
-                    <button id="btn-fail" class="btn-again">Fail</button>
-                    <button id="btn-pass" class="btn-good">Pass</button>
+                    <button id="btn-fail" class="btn btn-danger" type="button">
+                        <span>Fail</span>
+                        <span class="kbd-hint">R-Alt</span>
+                    </button>
+                    <button id="btn-pass" class="btn btn-success" type="button">
+                        <span>Pass</span>
+                        <span class="kbd-hint">R-Ctrl</span>
+                    </button>
                 </div>
                 <div class="feedback-secondary-row">
-                    <button id="edit-gk-btn">Edit ✏️</button>
+                    <button id="edit-gk-btn" class="btn btn-outline btn-sm" type="button">
+                        <span>Edit Card</span>
+                    </button>
                 </div>
             </div>
         </div>
 
     </div>
 
-    <!-- Modals -->
-    <div id="gk-modal" class="modal">
+    <!-- Edit / Manage Databases Modal -->
+    <div id="manage-decks-modal" class="modal">
         <div class="modal-content">
-            <h3 id="modal-title">Add / Edit GK</h3>
-            <div id="modal-deck-select-container" style="margin-bottom: 12px; display: none;">
-                <label style="font-size:0.9em; font-weight:600; color:var(--text-primary);">Select Target Database:</label>
-                <select id="modal-deck-select" style="margin-top: 5px; width: 100%; padding:8px; border-radius:6px; background-color:var(--input-bg); color:var(--text-primary);"></select>
+            <div class="modal-header">
+                <h3>Edit Databases</h3>
+                <button type="button" id="btn-manage-decks-close" class="db-action-btn" aria-label="Close">Close</button>
             </div>
-            <textarea id="modal-input" placeholder="Question > Answer (Example: দক্ষিণ আমেরিকার সবচেয়ে উত্তরের দেশ কোনটি > কলম্বো)"></textarea>
-            <div class="modal-actions">
-                <button id="btn-modal-cancel">Cancel</button>
-                <button id="btn-modal-save">Save</button>
+
+            <div class="panel-header-row" style="margin-bottom:14px;">
+                <span style="font-size:0.86rem; color:var(--text-secondary);">Select a database to bulk edit, rename, or delete.</span>
+                <button type="button" id="browse-catalogue-btn" class="btn btn-secondary btn-sm">
+                    <span>Browse Built-in Databases</span>
+                </button>
             </div>
-        </div>
-    </div>
-    
-    <div id="rename-modal" class="modal">
-        <div class="modal-content">
-            <h3>Rename Personal Database</h3>
-            <input type="text" id="rename-input" placeholder="New Database Name..." style="margin-bottom:15px; width:100%;">
+
+            <div class="form-field" style="margin-bottom:8px;">
+                <label for="manage-deck-select">Select Database</label>
+                <select id="manage-deck-select"></select>
+            </div>
+
+            <div id="manage-deck-info" class="manage-deck-info">No database selected.</div>
+
+            <div class="manage-deck-actions">
+                <button type="button" id="btn-manage-bulk-edit" class="btn btn-primary">Bulk Edit Q&amp;A</button>
+                <button type="button" id="btn-manage-rename" class="btn btn-secondary">Rename</button>
+                <button type="button" id="btn-manage-delete" class="btn btn-danger-soft">Delete</button>
+            </div>
+
             <div class="modal-actions">
-                <button id="btn-rename-cancel" style="background-color:#64748b;">Cancel</button>
-                <button id="btn-rename-save" style="background-color:var(--btn-pass-bg);">Rename</button>
+                <button type="button" id="btn-manage-decks-done" class="btn btn-outline">Close</button>
             </div>
         </div>
     </div>
 
-    <!-- Winning Streak Toggle Modal (2 vs 3) -->
-    <div id="streak-modal" class="modal">
-        <div class="modal-content" style="max-width: 400px; text-align: center;">
-            <h3>Select Winning Streak 🎯</h3>
-            <p style="font-size: 0.9em; color: var(--text-secondary); margin-top: 0;">Level 0 কার্ড পাস করার টার্গেট সিলেক্ট করুন:</p>
-            <div class="streak-toggle-container">
-                <button type="button" class="streak-toggle-btn active" data-streak="2">2 Streak</button>
-                <button type="button" class="streak-toggle-btn" data-streak="3">3 Streak</button>
+    <!-- Personal Database Creation Modal -->
+    <div id="personal-db-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Create Personal Database</h3>
+                <button type="button" id="btn-create-db-close" class="db-action-btn" aria-label="Close">Close</button>
             </div>
-            <div class="modal-actions" style="justify-content: center; margin-top: 18px;">
-                <button type="button" id="btn-streak-cancel" style="background-color: #64748b;">Cancel</button>
-                <button type="button" id="btn-streak-confirm" style="background-color: var(--btn-pass-bg);">Start Session 🚀</button>
+            <div class="form-field">
+                <label for="create-db-name">Database Name</label>
+                <input type="text" id="create-db-name" placeholder="Enter Database Name...">
+            </div>
+            <div class="form-field">
+                <label for="create-db-file">Upload .txt File</label>
+                <input type="file" id="create-db-file" accept=".txt">
+            </div>
+            <div style="font-size: 0.82rem; text-align: center; color: var(--text-secondary); margin: 8px 0;">OR</div>
+            <div class="form-field" style="margin-bottom: 6px;">
+                <label for="create-db-text">Paste Content</label>
+                <textarea id="create-db-text" placeholder="Question > Answer (one card per line)" style="height: 110px; margin-bottom: 0;"></textarea>
+            </div>
+            <div id="create-db-feedback" aria-live="polite" style="font-size:0.86rem; margin-top:8px; min-height:20px;"></div>
+            <div class="modal-actions">
+                <button type="button" id="btn-create-db-cancel" class="btn btn-outline">Cancel</button>
+                <button type="button" id="create-db-btn" class="btn btn-primary">Create Database</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal (Winning Streak & SRS Level Intervals) -->
+    <div id="settings-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>SRS Settings</h3>
+                <button type="button" id="btn-settings-close" class="db-action-btn" aria-label="Close">Close</button>
+            </div>
+
+            <div class="form-field">
+                <label for="settings-winning-streak">Winning Streak (Level 0 Pass Target)</label>
+                <input type="number" id="settings-winning-streak" min="1" max="10" value="2">
+            </div>
+
+            <div style="font-size:0.86rem; font-weight:600; color:var(--text-primary); margin-top:14px;">Level-wise Add Days (SRS Interval)</div>
+            <div class="settings-grid">
+                <div class="settings-field">
+                    <label for="settings-level-1">Level 1 (Days)</label>
+                    <input type="number" id="settings-level-1" min="0" value="1">
+                </div>
+                <div class="settings-field">
+                    <label for="settings-level-2">Level 2 (Days)</label>
+                    <input type="number" id="settings-level-2" min="0" value="2">
+                </div>
+                <div class="settings-field">
+                    <label for="settings-level-3">Level 3 (Days)</label>
+                    <input type="number" id="settings-level-3" min="0" value="5">
+                </div>
+                <div class="settings-field">
+                    <label for="settings-level-4">Level 4 (Days)</label>
+                    <input type="number" id="settings-level-4" min="0" value="9">
+                </div>
+                <div class="settings-field">
+                    <label for="settings-level-5">Level 5 (Days)</label>
+                    <input type="number" id="settings-level-5" min="0" value="14">
+                </div>
+                <div class="settings-field">
+                    <label for="settings-level-6">Level 6+ (Days)</label>
+                    <input type="number" id="settings-level-6" min="0" value="20">
+                </div>
+            </div>
+
+            <div id="settings-status" aria-live="polite" style="font-size:0.86rem; margin-top:12px; min-height:20px;"></div>
+
+            <div class="modal-actions">
+                <button type="button" id="btn-settings-cancel" class="btn btn-outline">Cancel</button>
+                <button type="button" id="btn-settings-save" class="btn btn-primary">Save Settings</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Data Observation Modal -->
+    <div id="observation-modal" class="modal">
+        <div class="modal-content observation-modal-content">
+            <div class="modal-header">
+                <h3>Data Observation</h3>
+                <div style="display:flex; align-items:center; gap:6px;">
+                    <button type="button" id="btn-obs-refresh" class="btn btn-outline btn-sm">Refresh</button>
+                    <button type="button" id="btn-obs-close-top" class="db-action-btn" aria-label="Close">Close</button>
+                </div>
+            </div>
+
+            <div id="obs-status" class="info-message" style="display:none; margin-bottom:12px;"></div>
+
+            <div class="obs-section-title">Part A — Database Card Summary</div>
+            <div class="obs-table-wrap">
+                <table class="obs-table">
+                    <thead>
+                        <tr>
+                            <th>Database</th>
+                            <th class="num-col">Total Cards</th>
+                            <th class="num-col">Due Today (New)</th>
+                            <th class="num-col">Due Today (Old)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="obs-deck-summary-body">
+                        <tr><td colspan="4" style="text-align:center; color:var(--text-secondary);">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="obs-section-title">Part B — Daily Progress Table</div>
+            <div class="obs-table-wrap">
+                <table class="obs-table">
+                    <thead>
+                        <tr>
+                            <th class="num-col">Main</th>
+                            <th class="num-col">Due</th>
+                            <th class="num-col">Complete</th>
+                            <th class="num-col">Growth</th>
+                            <th class="num-col">Static Dev</th>
+                            <th class="num-col">Passed</th>
+                            <th>Date</th>
+                        </tr>
+                    </thead>
+                    <tbody id="obs-daily-progress-body">
+                        <tr><td colspan="7" style="text-align:center; color:var(--text-secondary);">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" id="btn-obs-close" class="btn btn-outline">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Export Specific Score Cards Modal -->
+    <div id="export-score-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Export Specific Score Cards</h3>
+                <button type="button" id="btn-export-score-close" class="db-action-btn" aria-label="Close">Close</button>
+            </div>
+            <p style="font-size:0.86rem; color:var(--text-secondary); margin:0 0 14px;">Download cards with score below the specified threshold as a .txt file.</p>
+
+            <div class="form-field">
+                <label>Select Databases</label>
+                <div id="export-score-deck-list" style="display:flex; flex-direction:column; gap:8px; max-height:200px; overflow-y:auto; padding:10px; border:1px solid var(--border-subtle); border-radius:8px; background:var(--panel-bg);"></div>
+            </div>
+
+            <div class="form-field">
+                <label for="export-max-score">Score Below (&lt;)</label>
+                <input type="number" id="export-max-score" value="0">
+            </div>
+
+            <div id="export-score-status" aria-live="polite" style="font-size:0.86rem; margin-top:8px; min-height:20px;"></div>
+
+            <div class="modal-actions">
+                <button type="button" id="btn-export-score-cancel" class="btn btn-outline">Cancel</button>
+                <button type="button" id="export-low-score-btn" class="btn btn-primary">Export .txt</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add / Edit GK Modal -->
+    <div id="gk-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modal-title">Add / Edit GK</h3>
+            </div>
+            <div id="modal-deck-select-container" style="margin-bottom: 12px; display: none;">
+                <label for="modal-deck-select" style="font-size:0.86rem; font-weight:600; color:var(--text-primary); display:block; margin-bottom:6px;">Select Target Database</label>
+                <select id="modal-deck-select" style="width: 100%;"></select>
+            </div>
+            <textarea id="modal-input" placeholder="Question > Answer (Example: Capital of France > Paris)"></textarea>
+            <div class="modal-actions">
+                <button id="btn-modal-cancel" class="btn btn-outline" type="button">Cancel</button>
+                <button id="btn-modal-save" class="btn btn-primary" type="button">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Rename Database Modal -->
+    <div id="rename-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Rename Personal Database</h3>
+            </div>
+            <div class="form-field">
+                <label for="rename-input">Database Name</label>
+                <input type="text" id="rename-input" placeholder="New Database Name...">
+            </div>
+            <div class="modal-actions">
+                <button id="btn-rename-cancel" class="btn btn-outline" type="button">Cancel</button>
+                <button id="btn-rename-save" class="btn btn-primary" type="button">Rename</button>
             </div>
         </div>
     </div>
 
     <!-- Bulk Edit All Questions & Answers Modal -->
     <div id="bulk-edit-modal" class="modal">
-        <div class="modal-content" style="max-width: 720px; width: 94%;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <h3 id="bulk-edit-title" style="margin: 0;">Edit Database Q&A 📝</h3>
-                <span id="bulk-edit-count" style="font-size: 0.85em; color: var(--text-secondary); font-weight: 600;">0 cards</span>
+        <div class="modal-content" style="max-width: 720px;">
+            <div class="modal-header">
+                <h3 id="bulk-edit-title">Edit Database Q&amp;A</h3>
+                <span id="bulk-edit-count" style="font-size: 0.85rem; color: var(--text-secondary); font-weight: 600;">0 cards</span>
             </div>
-            <p style="font-size: 0.82em; color: var(--text-secondary); margin: 0 0 10px;">প্রতি লাইনে একটি করে <b>Question &gt; Answer</b> ফরম্যাটে এডিট করুন (আগের কার্ডগুলোর SRS প্রোগ্রেস অক্ষুণ্ণ থাকবে):</p>
+            <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 0 0 10px;">Edit one card per line in <b>Question &gt; Answer</b> format (existing cards keep their SRS progress):</p>
             <textarea id="bulk-edit-textarea" placeholder="Loading cards..." style="height: 360px; line-height: 1.55;"></textarea>
-            <div id="bulk-edit-status" style="font-size: 0.88em; margin-bottom: 10px; min-height: 18px;"></div>
+            <div id="bulk-edit-status" style="font-size: 0.86rem; margin-bottom: 10px; min-height: 18px;"></div>
             <div class="modal-actions">
-                <button type="button" id="btn-bulk-cancel" style="background-color: #64748b;">Cancel</button>
-                <button type="button" id="btn-bulk-save" style="background-color: var(--btn-pass-bg);">Save All Changes 💾</button>
+                <button type="button" id="btn-bulk-cancel" class="btn btn-outline">Cancel</button>
+                <button type="button" id="btn-bulk-save" class="btn btn-primary">Save All Changes</button>
             </div>
         </div>
     </div>
+
+    <!-- Custom Confirm Modal -->
+    <div id="confirm-modal" class="modal">
+        <div class="modal-content" style="max-width: 420px;">
+            <div class="modal-header">
+                <h3 id="confirm-modal-title">Confirm Action</h3>
+            </div>
+            <p id="confirm-modal-message" style="margin:0; font-size:0.92rem; color:var(--text-body); white-space:pre-line;"></p>
+            <div class="modal-actions">
+                <button type="button" id="btn-confirm-cancel" class="btn btn-outline">Cancel</button>
+                <button type="button" id="btn-confirm-ok" class="btn btn-danger">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container" aria-live="polite"></div>
 
     <script type="module" src="./app.js"></script>
 </body>

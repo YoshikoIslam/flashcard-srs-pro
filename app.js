@@ -3,38 +3,73 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
+const DEFAULT_USER_SETTINGS = {
+    winning_streak: 2,
+    level_1_days: 1,
+    level_2_days: 2,
+    level_3_days: 5,
+    level_4_days: 9,
+    level_5_days: 14,
+    level_6_days: 20
+};
+
+const ENGLISH_MONTHS = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+function formatShortDate(dateStr) {
+    const parts = String(dateStr || '').split('-');
+    if (parts.length !== 3) return String(dateStr || '-');
+    const monthIndex = parseInt(parts[1], 10) - 1;
+    const dayNum = parseInt(parts[2], 10);
+    if (Number.isNaN(monthIndex) || Number.isNaN(dayNum) || monthIndex < 0 || monthIndex > 11) {
+        return String(dateStr);
+    }
+    return `${dayNum} ${ENGLISH_MONTHS[monthIndex]}`;
+}
+
+function formatSignedPercent(val) {
+    const normalized = Math.abs(val) < 0.0005 ? 0 : val;
+    const sign = normalized >= 0 ? '+' : '';
+    return `${sign}${normalized.toFixed(2)}%`;
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
     function getLocalDate(dateObj = new Date()) {
-        return dateObj.getFullYear() + "-" + 
-               String(dateObj.getMonth() + 1).padStart(2, '0') + "-" + 
+        return dateObj.getFullYear() + '-' +
+               String(dateObj.getMonth() + 1).padStart(2, '0') + '-' +
                String(dateObj.getDate()).padStart(2, '0');
     }
-    
-    let combinedDueQueue = [];         
-    let currentItem = null;    
+
+    let combinedDueQueue = [];
+    let currentItem = null;
     let isAnswerVisible = false;
-    let recentCardTracker = []; 
+    let recentCardTracker = [];
     let hasUnsavedChanges = false;
     let currentUser = null;
+    let loadedUserId = null;
     let availableDecks = [];
     let catalogueDecks = [];
-    let selectedDecks = []; 
-    let modalMode = 'add'; 
+    let selectedDecks = [];
+    let modalMode = 'add';
     let globalTotalCards = 0;
     let globalTotalDue = 0;
-    let pendingSaves = []; 
+    let chunkInitialCount = 0;
+    let pendingSaves = [];
     let deckToRename = null;
-    let selectedWinningStreak = 2;
     let bulkEditingDeck = null;
     let bulkOriginalCards = [];
+    let deckStatsMap = new Map();
+    const pendingPassedByDate = new Map();
+    let observationSyncChain = Promise.resolve();
+    let observationSyncTimer = null;
+    let hasPendingObservationSync = false;
+    let userSettings = { ...DEFAULT_USER_SETTINGS };
 
-    const setupPage = document.getElementById('setup-page');
-    const deckListContainer = document.getElementById('deck-list-container');
-    const startLearningBtn = document.getElementById('start-learning-btn');
-    const messageArea = document.getElementById('message-area');
-    const browseCatalogueBtn = document.getElementById('browse-catalogue-btn');
-    const streakThresholdInput = document.getElementById('streak-threshold');
-    
+    // Auth & Shell Elements
+    const authGate = document.getElementById('auth-gate');
+    const appShell = document.getElementById('app-shell');
     const authEmail = document.getElementById('auth-email');
     const authPassword = document.getElementById('auth-password');
     const authStatus = document.getElementById('auth-status');
@@ -42,29 +77,96 @@ document.addEventListener('DOMContentLoaded', async () => {
     const loginBtn = document.getElementById('login-btn');
     const signupBtn = document.getElementById('signup-btn');
     const logoutBtn = document.getElementById('logout-btn');
-    const syncBtn = document.getElementById('sync-btn');
-    const cloudSyncStatus = document.getElementById('cloud-sync-status');
-    
-    const personalDbPanel = document.getElementById('personal-db-panel');
+
+    // Corner Menu Elements
+    const cornerMenuWrapper = document.getElementById('corner-menu-wrapper');
+    const cornerMenuBtn = document.getElementById('corner-menu-btn');
+    const cornerMenuDropdown = document.getElementById('corner-menu-dropdown');
+    const menuUserEmail = document.getElementById('menu-user-email');
+    const menuCreateDbBtn = document.getElementById('menu-create-db-btn');
+    const menuManageDecksBtn = document.getElementById('menu-manage-decks-btn');
+    const menuSettingsBtn = document.getElementById('menu-settings-btn');
+    const menuObservationBtn = document.getElementById('menu-observation-btn');
+    const menuExportScoreBtn = document.getElementById('menu-export-score-btn');
+
+    // Setup Page Elements
+    const setupPage = document.getElementById('setup-page');
+    const deckListContainer = document.getElementById('deck-list-container');
+    const startLearningBtn = document.getElementById('start-learning-btn');
+    const stickySummaryTitle = document.getElementById('sticky-summary-title');
+    const stickySummarySub = document.getElementById('sticky-summary-sub');
+    const messageArea = document.getElementById('message-area');
+    const browseCatalogueBtn = document.getElementById('browse-catalogue-btn');
+
+    // Manage / Edit Databases Modal Elements
+    const manageDecksModal = document.getElementById('manage-decks-modal');
+    const manageDeckSelect = document.getElementById('manage-deck-select');
+    const manageDeckInfo = document.getElementById('manage-deck-info');
+    const btnManageBulkEdit = document.getElementById('btn-manage-bulk-edit');
+    const btnManageRename = document.getElementById('btn-manage-rename');
+    const btnManageDelete = document.getElementById('btn-manage-delete');
+    const btnManageDecksClose = document.getElementById('btn-manage-decks-close');
+    const btnManageDecksDone = document.getElementById('btn-manage-decks-done');
+
+    // Personal DB Modal Elements
+    const personalDbModal = document.getElementById('personal-db-modal');
     const createDbName = document.getElementById('create-db-name');
     const createDbFile = document.getElementById('create-db-file');
     const createDbText = document.getElementById('create-db-text');
     const createDbFeedback = document.getElementById('create-db-feedback');
     const createDbBtn = document.getElementById('create-db-btn');
+    const btnCreateDbCancel = document.getElementById('btn-create-db-cancel');
+    const btnCreateDbClose = document.getElementById('btn-create-db-close');
 
+    // Settings Modal Elements
+    const settingsModal = document.getElementById('settings-modal');
+    const settingsWinningStreak = document.getElementById('settings-winning-streak');
+    const settingsLevelInputs = {
+        1: document.getElementById('settings-level-1'),
+        2: document.getElementById('settings-level-2'),
+        3: document.getElementById('settings-level-3'),
+        4: document.getElementById('settings-level-4'),
+        5: document.getElementById('settings-level-5'),
+        6: document.getElementById('settings-level-6')
+    };
+    const settingsStatus = document.getElementById('settings-status');
+    const btnSettingsSave = document.getElementById('btn-settings-save');
+    const btnSettingsCancel = document.getElementById('btn-settings-cancel');
+    const btnSettingsClose = document.getElementById('btn-settings-close');
+
+    // Data Observation Modal Elements
+    const observationModal = document.getElementById('observation-modal');
+    const obsStatus = document.getElementById('obs-status');
+    const obsDeckSummaryBody = document.getElementById('obs-deck-summary-body');
+    const obsDailyProgressBody = document.getElementById('obs-daily-progress-body');
+    const btnObsRefresh = document.getElementById('btn-obs-refresh');
+    const btnObsClose = document.getElementById('btn-obs-close');
+    const btnObsCloseTop = document.getElementById('btn-obs-close-top');
+
+    // Export Specific Score Modal Elements
+    const exportScoreModal = document.getElementById('export-score-modal');
+    const exportScoreDeckList = document.getElementById('export-score-deck-list');
+    const exportScoreStatus = document.getElementById('export-score-status');
+    const btnExportScoreCancel = document.getElementById('btn-export-score-cancel');
+    const btnExportScoreClose = document.getElementById('btn-export-score-close');
+
+    // Player Page Elements
     const playerPage = document.getElementById('player-page');
     const backBtn = document.getElementById('back-btn');
     const deleteBtn = document.getElementById('delete-btn');
+    const syncBtn = document.getElementById('sync-btn');
+    const cloudSyncStatus = document.getElementById('cloud-sync-status');
+    const sessionProgressFill = document.getElementById('session-progress-fill');
     const canvas = document.getElementById('flashcard-canvas');
     const ctx = canvas.getContext('2d');
     const showAnswerBtn = document.getElementById('show-answer-btn');
-    
     const addGkBtn = document.getElementById('add-gk-btn');
     const editGkBtn = document.getElementById('edit-gk-btn');
     const loadMoreBtn = document.getElementById('load-more-btn');
     const mainControls = document.getElementById('main-controls');
     const feedbackBtns2 = document.getElementById('feedback-btns-2');
-    
+
+    // GK & Rename & Bulk Edit Modals
     const gkModal = document.getElementById('gk-modal');
     const modalTitle = document.getElementById('modal-title');
     const modalInput = document.getElementById('modal-input');
@@ -72,19 +174,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const modalDeckSelect = document.getElementById('modal-deck-select');
     const btnModalSave = document.getElementById('btn-modal-save');
     const btnModalCancel = document.getElementById('btn-modal-cancel');
-    
+
     const renameModal = document.getElementById('rename-modal');
     const renameInput = document.getElementById('rename-input');
     const btnRenameCancel = document.getElementById('btn-rename-cancel');
     const btnRenameSave = document.getElementById('btn-rename-save');
 
-    // Winning Streak Modal Elements
-    const streakModal = document.getElementById('streak-modal');
-    const btnStreakCancel = document.getElementById('btn-streak-cancel');
-    const btnStreakConfirm = document.getElementById('btn-streak-confirm');
-    const streakToggleBtns = document.querySelectorAll('.streak-toggle-btn');
-
-    // Bulk Edit Modal Elements
     const bulkEditModal = document.getElementById('bulk-edit-modal');
     const bulkEditTitle = document.getElementById('bulk-edit-title');
     const bulkEditCount = document.getElementById('bulk-edit-count');
@@ -93,27 +188,77 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btnBulkCancel = document.getElementById('btn-bulk-cancel');
     const btnBulkSave = document.getElementById('btn-bulk-save');
 
-    function syncStreakToggleUI(val) {
-        selectedWinningStreak = val;
-        if (streakThresholdInput) streakThresholdInput.value = val;
-        streakToggleBtns.forEach(btn => {
-            btn.classList.toggle('active', Number(btn.dataset.streak) === val);
+    // Confirm Modal & Toast Container
+    const confirmModal = document.getElementById('confirm-modal');
+    const confirmModalTitle = document.getElementById('confirm-modal-title');
+    const confirmModalMessage = document.getElementById('confirm-modal-message');
+    const btnConfirmCancel = document.getElementById('btn-confirm-cancel');
+    const btnConfirmOk = document.getElementById('btn-confirm-ok');
+    const toastContainer = document.getElementById('toast-container');
+
+    const allModals = [
+        personalDbModal,
+        manageDecksModal,
+        settingsModal,
+        observationModal,
+        exportScoreModal,
+        gkModal,
+        renameModal,
+        bulkEditModal,
+        confirmModal
+    ];
+
+    function isAnyModalOpen() {
+        return allModals.some(m => m && m.style.display === 'flex');
+    }
+
+    function showToast(message, type = 'info') {
+        if (!toastContainer) return;
+        const toast = document.createElement('div');
+        toast.className = `toast ${type}`;
+        toast.textContent = message;
+        toastContainer.appendChild(toast);
+        setTimeout(() => {
+            toast.remove();
+        }, 3600);
+    }
+
+    function showConfirm(title, message, okLabel = 'Confirm', isDanger = true) {
+        return new Promise((resolve) => {
+            confirmModalTitle.textContent = title;
+            confirmModalMessage.textContent = message;
+            btnConfirmOk.textContent = okLabel;
+            btnConfirmOk.className = isDanger ? 'btn btn-danger' : 'btn btn-primary';
+            confirmModal.style.display = 'flex';
+
+            const cleanup = (result) => {
+                confirmModal.style.display = 'none';
+                btnConfirmOk.onclick = null;
+                btnConfirmCancel.onclick = null;
+                resolve(result);
+            };
+
+            btnConfirmOk.onclick = () => cleanup(true);
+            btnConfirmCancel.onclick = () => cleanup(false);
         });
     }
 
-    streakToggleBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-            syncStreakToggleUI(Number(btn.dataset.streak));
-        });
-    });
+    function closeCornerMenu() {
+        if (cornerMenuDropdown) cornerMenuDropdown.classList.remove('open');
+        if (cornerMenuBtn) cornerMenuBtn.setAttribute('aria-expanded', 'false');
+    }
 
-    if (streakThresholdInput) {
-        streakThresholdInput.addEventListener('change', () => {
-            const val = parseInt(streakThresholdInput.value) || 2;
-            selectedWinningStreak = val;
-            streakToggleBtns.forEach(btn => {
-                btn.classList.toggle('active', Number(btn.dataset.streak) === val);
-            });
+    if (cornerMenuBtn && cornerMenuDropdown) {
+        cornerMenuBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isOpen = cornerMenuDropdown.classList.toggle('open');
+            cornerMenuBtn.setAttribute('aria-expanded', String(isOpen));
+        });
+
+        document.addEventListener('click', (e) => {
+            if (cornerMenuWrapper && !cornerMenuWrapper.contains(e.target)) {
+                closeCornerMenu();
+            }
         });
     }
 
@@ -121,6 +266,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const isMobile = window.innerWidth <= 600;
         return isMobile ? { w: 480, h: 480 } : { w: 700, h: 350 };
     }
+
     function updateCanvasSize() {
         const target = getTargetCanvasSize();
         if (canvas.width !== target.w || canvas.height !== target.h) {
@@ -128,20 +274,23 @@ document.addEventListener('DOMContentLoaded', async () => {
             canvas.height = target.h;
         }
     }
+
     function getThemeColors() {
         const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
         return {
             isDark,
-            q: isDark ? '#f8fafc' : '#2c3e50',
-            a: isDark ? '#4ade80' : '#27ae60',
-            hint: isDark ? '#94a3b8' : '#7f8c8d',
-            divider: isDark ? '#334155' : '#dde4ec',
-            cardBg: isDark ? '#1e293b' : '#fdfdfd'
+            q: isDark ? '#f8fafc' : '#0f172a',
+            a: isDark ? '#4ade80' : '#059669',
+            hint: isDark ? '#94a3b8' : '#64748b',
+            divider: isDark ? '#334155' : '#e2e8f0',
+            cardBg: isDark ? '#162032' : '#ffffff'
         };
     }
+
     window.onThemeChanged = function() {
         if (playerPage.style.display === 'block') drawFlashcard();
     };
+
     window.addEventListener('resize', () => {
         const target = getTargetCanvasSize();
         if (canvas.width !== target.w || canvas.height !== target.h) {
@@ -153,7 +302,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.addEventListener('beforeunload', (e) => {
         if (hasUnsavedChanges || pendingSaves.length > 0) {
             e.preventDefault();
-            e.returnValue = 'You have unsaved progress! Please wait or click Save Progress before leaving.';
+            e.returnValue = 'You have unsaved progress! Please wait or click Save to Cloud before leaving.';
         }
     });
 
@@ -165,37 +314,594 @@ document.addEventListener('DOMContentLoaded', async () => {
             cloudSyncStatus.className = type;
         }
     }
+
     function setAuthFeedback(text, type = 'info') {
         if (!authFeedback) return;
         authFeedback.textContent = text;
-        authFeedback.style.color = type === 'error' ? '#c0392b' : (type === 'success' ? '#229954' : '#34495e');
+        authFeedback.style.color = type === 'error'
+            ? 'var(--btn-fail-bg)'
+            : (type === 'success' ? 'var(--btn-pass-bg)' : 'var(--text-secondary)');
+    }
+
+    function setStartButtonContent(text, disabled) {
+        startLearningBtn.disabled = disabled;
+        startLearningBtn.textContent = text;
+    }
+
+    function resetSessionState() {
+        combinedDueQueue = [];
+        selectedDecks = [];
+        availableDecks = [];
+        deckStatsMap = new Map();
+        currentItem = null;
+        isAnswerVisible = false;
+        recentCardTracker = [];
+        globalTotalCards = 0;
+        globalTotalDue = 0;
+        chunkInitialCount = 0;
+        hasUnsavedChanges = false;
+        pendingPassedByDate.clear();
+        if (observationSyncTimer) {
+            clearTimeout(observationSyncTimer);
+            observationSyncTimer = null;
+        }
+        hasPendingObservationSync = false;
+        userSettings = { ...DEFAULT_USER_SETTINGS };
+        playerPage.style.display = 'none';
+        setupPage.style.display = 'block';
+        updateMessage('', '');
+        if (browseCatalogueBtn) browseCatalogueBtn.style.display = 'inline-flex';
+        closeCornerMenu();
+        allModals.forEach(m => { if (m) m.style.display = 'none'; });
     }
 
     function updateAuthUI() {
         const signedIn = !!currentUser;
-        authStatus.textContent = signedIn ? `Signed in as ${currentUser.email}.` : 'Sign in or create an account to sync progress across PC and Mobile.';
-        authStatus.className = signedIn ? 'success-message' : 'info-message';
-        loginBtn.style.display = signedIn ? 'none' : 'inline-block';
-        signupBtn.style.display = signedIn ? 'none' : 'inline-block';
-        logoutBtn.style.display = signedIn ? 'inline-block' : 'none';
-        authEmail.disabled = signedIn;
-        authPassword.disabled = signedIn;
-        
-        personalDbPanel.style.display = signedIn ? 'block' : 'none';
-        browseCatalogueBtn.style.display = signedIn ? 'inline-block' : 'none';
-        
-        if (!signedIn) {
-            deckListContainer.innerHTML = '<p style="font-size:0.9em; color:var(--text-secondary);">Login to load datasets...</p>';
-            startLearningBtn.disabled = true;
-            startLearningBtn.textContent = 'Login and select databases';
+
+        if (signedIn) {
+            authGate.style.display = 'none';
+            appShell.style.display = 'block';
+            if (menuUserEmail) menuUserEmail.textContent = currentUser.email || '';
+            browseCatalogueBtn.style.display = 'inline-flex';
+        } else {
+            authGate.style.display = 'flex';
+            appShell.style.display = 'none';
+            authStatus.textContent = 'Sign in or create an account to sync progress across devices.';
+            authStatus.className = 'info-message';
+            authEmail.disabled = false;
+            authPassword.disabled = false;
+            deckListContainer.innerHTML = '<p style="font-size:0.9rem; color:var(--text-secondary); margin:0;">Loading your databases...</p>';
+            setStartButtonContent('Select Database to Start', true);
         }
     }
+
+    async function fetchUserSettings() {
+        if (!currentUser) {
+            userSettings = { ...DEFAULT_USER_SETTINGS };
+            return;
+        }
+        try {
+            const { data, error } = await supabase
+                .from('user_settings')
+                .select('winning_streak, level_1_days, level_2_days, level_3_days, level_4_days, level_5_days, level_6_days')
+                .eq('user_id', currentUser.id)
+                .maybeSingle();
+
+            if (error) throw error;
+
+            if (data) {
+                userSettings = {
+                    winning_streak: Number.isInteger(data.winning_streak) ? data.winning_streak : DEFAULT_USER_SETTINGS.winning_streak,
+                    level_1_days: Number.isInteger(data.level_1_days) ? data.level_1_days : DEFAULT_USER_SETTINGS.level_1_days,
+                    level_2_days: Number.isInteger(data.level_2_days) ? data.level_2_days : DEFAULT_USER_SETTINGS.level_2_days,
+                    level_3_days: Number.isInteger(data.level_3_days) ? data.level_3_days : DEFAULT_USER_SETTINGS.level_3_days,
+                    level_4_days: Number.isInteger(data.level_4_days) ? data.level_4_days : DEFAULT_USER_SETTINGS.level_4_days,
+                    level_5_days: Number.isInteger(data.level_5_days) ? data.level_5_days : DEFAULT_USER_SETTINGS.level_5_days,
+                    level_6_days: Number.isInteger(data.level_6_days) ? data.level_6_days : DEFAULT_USER_SETTINGS.level_6_days
+                };
+            } else {
+                userSettings = { ...DEFAULT_USER_SETTINGS };
+            }
+        } catch (err) {
+            console.error('Failed to load user settings from Supabase:', err);
+            userSettings = { ...DEFAULT_USER_SETTINGS };
+            showToast(`Failed to load settings: ${err.message}`, 'error');
+        }
+    }
+
+    function populateSettingsInputs() {
+        settingsWinningStreak.value = userSettings.winning_streak;
+        settingsLevelInputs[1].value = userSettings.level_1_days;
+        settingsLevelInputs[2].value = userSettings.level_2_days;
+        settingsLevelInputs[3].value = userSettings.level_3_days;
+        settingsLevelInputs[4].value = userSettings.level_4_days;
+        settingsLevelInputs[5].value = userSettings.level_5_days;
+        settingsLevelInputs[6].value = userSettings.level_6_days;
+    }
+
+    async function openSettingsModal() {
+        if (!currentUser) return;
+        settingsStatus.textContent = 'Syncing settings from cloud...';
+        settingsStatus.style.color = 'var(--text-secondary)';
+        populateSettingsInputs();
+        settingsModal.style.display = 'flex';
+        btnSettingsSave.disabled = true;
+
+        await fetchUserSettings();
+        populateSettingsInputs();
+        settingsStatus.textContent = '';
+        btnSettingsSave.disabled = false;
+    }
+
+    function closeSettingsModal() {
+        settingsModal.style.display = 'none';
+    }
+
+    menuSettingsBtn.addEventListener('click', () => {
+        closeCornerMenu();
+        openSettingsModal();
+    });
+    btnSettingsCancel.addEventListener('click', closeSettingsModal);
+    btnSettingsClose.addEventListener('click', closeSettingsModal);
+
+    btnSettingsSave.addEventListener('click', async () => {
+        if (!currentUser) return;
+
+        const winningStreak = parseInt(settingsWinningStreak.value, 10);
+        const l1 = parseInt(settingsLevelInputs[1].value, 10);
+        const l2 = parseInt(settingsLevelInputs[2].value, 10);
+        const l3 = parseInt(settingsLevelInputs[3].value, 10);
+        const l4 = parseInt(settingsLevelInputs[4].value, 10);
+        const l5 = parseInt(settingsLevelInputs[5].value, 10);
+        const l6 = parseInt(settingsLevelInputs[6].value, 10);
+
+        if (Number.isNaN(winningStreak) || winningStreak < 1 || winningStreak > 10) {
+            settingsStatus.textContent = 'Winning Streak must be between 1 and 10.';
+            settingsStatus.style.color = 'var(--btn-fail-bg)';
+            return;
+        }
+        if ([l1, l2, l3, l4, l5, l6].some(v => Number.isNaN(v) || v < 0)) {
+            settingsStatus.textContent = 'All level day intervals must be 0 or greater.';
+            settingsStatus.style.color = 'var(--btn-fail-bg)';
+            return;
+        }
+
+        btnSettingsSave.disabled = true;
+        settingsStatus.textContent = 'Saving settings to Supabase...';
+        settingsStatus.style.color = 'var(--msg-info-text)';
+
+        try {
+            const payload = {
+                user_id: currentUser.id,
+                winning_streak: winningStreak,
+                level_1_days: l1,
+                level_2_days: l2,
+                level_3_days: l3,
+                level_4_days: l4,
+                level_5_days: l5,
+                level_6_days: l6,
+                updated_at: new Date().toISOString()
+            };
+
+            const { error } = await supabase
+                .from('user_settings')
+                .upsert(payload, { onConflict: 'user_id' });
+
+            if (error) throw error;
+
+            userSettings = {
+                winning_streak: winningStreak,
+                level_1_days: l1,
+                level_2_days: l2,
+                level_3_days: l3,
+                level_4_days: l4,
+                level_5_days: l5,
+                level_6_days: l6
+            };
+
+            closeSettingsModal();
+            showToast('Settings saved to Supabase.', 'success');
+            if (playerPage.style.display === 'block') {
+                drawFlashcard();
+                setCloudStatus(`Settings updated (Winning Streak: ${userSettings.winning_streak}).`, 'success-message');
+            }
+        } catch (err) {
+            settingsStatus.textContent = `Save failed: ${err.message}`;
+            settingsStatus.style.color = 'var(--btn-fail-bg)';
+        } finally {
+            btnSettingsSave.disabled = false;
+        }
+    });
+
+    // Personal Database Creation Modal
+    function openPersonalDbModal() {
+        createDbFeedback.textContent = '';
+        personalDbModal.style.display = 'flex';
+        createDbName.focus();
+    }
+
+    function closePersonalDbModal() {
+        personalDbModal.style.display = 'none';
+    }
+
+    menuCreateDbBtn.addEventListener('click', () => {
+        closeCornerMenu();
+        openPersonalDbModal();
+    });
+    btnCreateDbCancel.addEventListener('click', closePersonalDbModal);
+    btnCreateDbClose.addEventListener('click', closePersonalDbModal);
+
+    // Data Observation Logic
+    async function fetchAllUserFlashcardsPaginated(selectColumns = 'deck_key,level,score,next_review') {
+        const allRows = [];
+        const pageSize = 1000;
+        let offset = 0;
+        let hasMore = true;
+
+        while (hasMore) {
+            const { data, error } = await supabase
+                .from('user_flashcards')
+                .select(selectColumns)
+                .eq('user_id', currentUser.id)
+                .order('id', { ascending: true })
+                .range(offset, offset + pageSize - 1);
+
+            if (error) throw error;
+            if (data && data.length > 0) {
+                allRows.push(...data);
+                offset += pageSize;
+                if (data.length < pageSize) hasMore = false;
+            } else {
+                hasMore = false;
+            }
+        }
+        return allRows;
+    }
+
+    async function fetchAllObservationLogsPaginated() {
+        const logs = [];
+        const pageSize = 1000;
+        let offset = 0;
+        let hasMore = true;
+
+        while (hasMore) {
+            const { data, error } = await supabase
+                .from('daily_observation_logs')
+                .select('log_date,main_count,due_count,passed_count')
+                .eq('user_id', currentUser.id)
+                .order('log_date', { ascending: true })
+                .range(offset, offset + pageSize - 1);
+
+            if (error) throw error;
+            if (data && data.length > 0) {
+                logs.push(...data);
+                offset += pageSize;
+                if (data.length < pageSize) hasMore = false;
+            } else {
+                hasMore = false;
+            }
+        }
+        return logs;
+    }
+
+    function enqueueObservationWork(workFn) {
+        const run = observationSyncChain.then(() => workFn());
+        observationSyncChain = run.catch(() => {});
+        return run;
+    }
+
+    async function computeObservationSnapshotAndDecks() {
+        return enqueueObservationWork(async () => {
+            if (!currentUser) {
+                return { deckSummaries: [], totalMain: 0, totalDue: 0, todayStr: getLocalDate() };
+            }
+
+            const { data: userDecks, error: deckErr } = await supabase
+                .from('user_decks')
+                .select('deck_key, deck_name')
+                .eq('user_id', currentUser.id)
+                .order('deck_name', { ascending: true });
+
+            if (deckErr) throw deckErr;
+
+            const allCards = await fetchAllUserFlashcardsPaginated('deck_key,level,score,next_review');
+            const todayStr = getLocalDate();
+
+            const summaryMap = new Map();
+            (userDecks || []).forEach(d => {
+                summaryMap.set(d.deck_key, {
+                    deck_key: d.deck_key,
+                    deck_name: d.deck_name,
+                    total: 0,
+                    dueNew: 0,
+                    dueOld: 0
+                });
+            });
+
+            let totalMain = 0;
+            let totalDue = 0;
+
+            allCards.forEach(card => {
+                if (!summaryMap.has(card.deck_key)) {
+                    summaryMap.set(card.deck_key, {
+                        deck_key: card.deck_key,
+                        deck_name: card.deck_key,
+                        total: 0,
+                        dueNew: 0,
+                        dueOld: 0
+                    });
+                }
+                const stat = summaryMap.get(card.deck_key);
+                stat.total += 1;
+                totalMain += 1;
+
+                if ((card.next_review || todayStr) <= todayStr) {
+                    totalDue += 1;
+                    if (Number(card.level) === 0 && Number(card.score) === 0) {
+                        stat.dueNew += 1;
+                    } else {
+                        stat.dueOld += 1;
+                    }
+                }
+            });
+
+            const delta = pendingPassedByDate.get(todayStr) || 0;
+            const { data: existingLog, error: existingErr } = await supabase
+                .from('daily_observation_logs')
+                .select('passed_count')
+                .eq('user_id', currentUser.id)
+                .eq('log_date', todayStr)
+                .maybeSingle();
+
+            if (existingErr) throw existingErr;
+
+            const basePassed = Number(existingLog?.passed_count) || 0;
+            const nextPassedCount = basePassed + delta;
+
+            const { error: upsertErr } = await supabase
+                .from('daily_observation_logs')
+                .upsert({
+                    user_id: currentUser.id,
+                    log_date: todayStr,
+                    main_count: totalMain,
+                    due_count: totalDue,
+                    passed_count: nextPassedCount,
+                    updated_at: new Date().toISOString()
+                }, { onConflict: 'user_id,log_date' });
+
+            if (upsertErr) throw upsertErr;
+
+            if (delta > 0) {
+                const currentDelta = pendingPassedByDate.get(todayStr) || 0;
+                const remaining = Math.max(0, currentDelta - delta);
+                if (remaining === 0) pendingPassedByDate.delete(todayStr);
+                else pendingPassedByDate.set(todayStr, remaining);
+            }
+
+            return {
+                deckSummaries: Array.from(summaryMap.values()),
+                totalMain,
+                totalDue,
+                todayStr
+            };
+        });
+    }
+
+    async function syncTodayObservationSnapshotQuietly() {
+        if (!currentUser) return;
+        if (observationSyncTimer) {
+            clearTimeout(observationSyncTimer);
+            observationSyncTimer = null;
+        }
+        hasPendingObservationSync = false;
+        try {
+            await computeObservationSnapshotAndDecks();
+        } catch (err) {
+            console.warn('Background observation snapshot sync skipped:', err.message);
+        }
+    }
+
+    async function flushObservationSnapshot() {
+        if (observationSyncTimer) {
+            clearTimeout(observationSyncTimer);
+            observationSyncTimer = null;
+        }
+        if (!currentUser || (!hasPendingObservationSync && pendingPassedByDate.size === 0)) return;
+        hasPendingObservationSync = false;
+        try {
+            if (pendingSaves.length > 0) {
+                await Promise.allSettled(pendingSaves);
+            }
+            await syncTodayObservationSnapshotQuietly();
+        } catch (err) {
+            console.warn('Observation flush skipped:', err.message);
+        }
+    }
+
+    function scheduleObservationSnapshotSync() {
+        if (!currentUser) return;
+        hasPendingObservationSync = true;
+        if (observationSyncTimer) {
+            clearTimeout(observationSyncTimer);
+        }
+        observationSyncTimer = setTimeout(() => {
+            observationSyncTimer = null;
+            flushObservationSnapshot();
+        }, 3000);
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && (hasPendingObservationSync || pendingPassedByDate.size > 0)) {
+            flushObservationSnapshot();
+        }
+    });
+
+    async function loadDataObservation() {
+        if (!currentUser) return;
+
+        obsStatus.style.display = 'none';
+        btnObsRefresh.disabled = true;
+        obsDeckSummaryBody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--text-secondary);">Loading...</td></tr>';
+        obsDailyProgressBody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--text-secondary);">Loading...</td></tr>';
+
+        try {
+            const { deckSummaries, todayStr } = await computeObservationSnapshotAndDecks();
+            const logs = await fetchAllObservationLogsPaginated();
+
+            // Render Part A: Database-wise Summary
+            obsDeckSummaryBody.innerHTML = '';
+            if (deckSummaries.length === 0) {
+                obsDeckSummaryBody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--text-secondary);">No databases found.</td></tr>';
+            } else {
+                let sumTotal = 0;
+                let sumDueNew = 0;
+                let sumDueOld = 0;
+
+                deckSummaries.forEach(item => {
+                    sumTotal += item.total;
+                    sumDueNew += item.dueNew;
+                    sumDueOld += item.dueOld;
+
+                    const tr = document.createElement('tr');
+                    const tdName = document.createElement('td');
+                    tdName.textContent = item.deck_name;
+                    tdName.style.fontWeight = '600';
+
+                    const tdTotal = document.createElement('td');
+                    tdTotal.className = 'num-col';
+                    tdTotal.textContent = item.total;
+
+                    const tdNew = document.createElement('td');
+                    tdNew.className = 'num-col';
+                    tdNew.textContent = item.dueNew;
+
+                    const tdOld = document.createElement('td');
+                    tdOld.className = 'num-col';
+                    tdOld.textContent = item.dueOld;
+
+                    tr.append(tdName, tdTotal, tdNew, tdOld);
+                    obsDeckSummaryBody.appendChild(tr);
+                });
+
+                const totalTr = document.createElement('tr');
+                totalTr.className = 'today-row';
+                totalTr.innerHTML = `
+                    <td>Total (${deckSummaries.length} ${deckSummaries.length === 1 ? 'Database' : 'Databases'})</td>
+                    <td class="num-col">${sumTotal}</td>
+                    <td class="num-col">${sumDueNew}</td>
+                    <td class="num-col">${sumDueOld}</td>
+                `;
+                obsDeckSummaryBody.appendChild(totalTr);
+            }
+
+            // Render Part B: Daily Progress Table
+            obsDailyProgressBody.innerHTML = '';
+            if (logs.length === 0) {
+                obsDailyProgressBody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--text-secondary);">No daily logs found.</td></tr>';
+            } else {
+                const computedLogs = logs.map(row => {
+                    const main = Number(row.main_count) || 0;
+                    const due = Number(row.due_count) || 0;
+                    const passed = Number(row.passed_count) || 0;
+                    const complete = main === 0 ? 0 : ((main - due) / main) * 100;
+                    return {
+                        log_date: row.log_date,
+                        main,
+                        due,
+                        passed,
+                        complete
+                    };
+                });
+
+                const overallMean = computedLogs.reduce((acc, item) => acc + item.complete, 0) / computedLogs.length;
+
+                computedLogs.forEach((row, idx) => {
+                    const tr = document.createElement('tr');
+                    if (row.log_date === todayStr) {
+                        tr.className = 'today-row';
+                    }
+
+                    const tdMain = document.createElement('td');
+                    tdMain.className = 'num-col';
+                    tdMain.textContent = row.main;
+
+                    const tdDue = document.createElement('td');
+                    tdDue.className = 'num-col';
+                    tdDue.textContent = row.due;
+
+                    const tdComplete = document.createElement('td');
+                    tdComplete.className = 'num-col';
+                    tdComplete.textContent = `${row.complete.toFixed(2)}%`;
+
+                    const tdGrowth = document.createElement('td');
+                    tdGrowth.className = 'num-col';
+                    if (idx === 0) {
+                        tdGrowth.textContent = '-';
+                        tdGrowth.classList.add('val-neutral');
+                    } else {
+                        const growth = row.complete - computedLogs[idx - 1].complete;
+                        tdGrowth.textContent = formatSignedPercent(growth);
+                        if (Math.abs(growth) >= 0.0005) {
+                            tdGrowth.classList.add(growth > 0 ? 'val-pos' : 'val-neg');
+                        } else {
+                            tdGrowth.classList.add('val-neutral');
+                        }
+                    }
+
+                    const tdStaticDev = document.createElement('td');
+                    tdStaticDev.className = 'num-col';
+                    const staticDev = row.complete - overallMean;
+                    tdStaticDev.textContent = formatSignedPercent(staticDev);
+                    if (Math.abs(staticDev) >= 0.0005) {
+                        tdStaticDev.classList.add(staticDev > 0 ? 'val-pos' : 'val-neg');
+                    } else {
+                        tdStaticDev.classList.add('val-neutral');
+                    }
+
+                    const tdPassed = document.createElement('td');
+                    tdPassed.className = 'num-col';
+                    tdPassed.textContent = row.passed;
+
+                    const tdDate = document.createElement('td');
+                    tdDate.textContent = formatShortDate(row.log_date);
+
+                    tr.append(tdMain, tdDue, tdComplete, tdGrowth, tdStaticDev, tdPassed, tdDate);
+                    obsDailyProgressBody.appendChild(tr);
+                });
+            }
+        } catch (err) {
+            obsStatus.textContent = `Failed to load data observation: ${err.message}`;
+            obsStatus.className = 'error-message';
+            obsStatus.style.display = 'block';
+            obsDeckSummaryBody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--btn-fail-bg);">Load failed</td></tr>';
+            obsDailyProgressBody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--btn-fail-bg);">Load failed</td></tr>';
+        } finally {
+            btnObsRefresh.disabled = false;
+        }
+    }
+
+    function openObservationModal() {
+        observationModal.style.display = 'flex';
+        loadDataObservation();
+    }
+
+    function closeObservationModal() {
+        observationModal.style.display = 'none';
+    }
+
+    menuObservationBtn.addEventListener('click', () => {
+        closeCornerMenu();
+        openObservationModal();
+    });
+    btnObsRefresh.addEventListener('click', loadDataObservation);
+    btnObsClose.addEventListener('click', closeObservationModal);
+    btnObsCloseTop.addEventListener('click', closeObservationModal);
 
     function cardToCloudRow(card) {
         return {
             id: card.id || crypto.randomUUID(),
             user_id: currentUser.id,
-            deck_key: card.deck_key, 
+            deck_key: card.deck_key,
             question: card.question,
             answer: card.answer,
             level: Number(card.level) || 0,
@@ -214,8 +920,31 @@ document.addEventListener('DOMContentLoaded', async () => {
                 .select('deck_key, deck_name')
                 .eq('user_id', currentUser.id);
             if (userError) throw userError;
-            
+
+            const unimportedBuiltIns = availableDecks.filter(d => d.file !== 'personal');
+            const allUserCards = await fetchAllUserFlashcardsPaginated('deck_key,next_review');
+            const todayStr = getLocalDate();
+
+            const nextStatsMap = new Map();
+            (userDecks || []).forEach(ud => {
+                nextStatsMap.set(ud.deck_key, { total: 0, due: 0 });
+            });
+
+            allUserCards.forEach(card => {
+                if (!nextStatsMap.has(card.deck_key)) {
+                    nextStatsMap.set(card.deck_key, { total: 0, due: 0 });
+                }
+                const stat = nextStatsMap.get(card.deck_key);
+                stat.total += 1;
+                if ((card.next_review || todayStr) <= todayStr) {
+                    stat.due += 1;
+                }
+            });
+
+            deckStatsMap = nextStatsMap;
             availableDecks = [];
+            const seenKeys = new Set();
+
             (userDecks || []).forEach(ud => {
                 availableDecks.push({
                     id: ud.deck_key,
@@ -223,25 +952,156 @@ document.addEventListener('DOMContentLoaded', async () => {
                     file: 'personal',
                     isCustom: ud.deck_key.startsWith('custom:')
                 });
+                seenKeys.add(ud.deck_key);
             });
+
+            unimportedBuiltIns.forEach(bd => {
+                if (!seenKeys.has(bd.id)) {
+                    availableDecks.push(bd);
+                    seenKeys.add(bd.id);
+                }
+            });
+
             renderDeckList();
+            if (manageDecksModal.style.display === 'flex') {
+                populateManageDeckSelect(manageDeckSelect.value);
+            }
         } catch (error) {
-            deckListContainer.innerHTML = `<p style="color:#e74c3c;">Failed to load your databases: ${error.message}</p>`;
+            deckListContainer.innerHTML = `<p style="color:var(--btn-fail-bg); font-size:0.9rem;">Failed to load your databases: ${error.message}</p>`;
         }
     }
 
+    function updateManageDeckState() {
+        const selectedId = manageDeckSelect.value;
+        const deck = availableDecks.find(d => d.id === selectedId);
+        if (!deck) {
+            manageDeckInfo.textContent = 'No database available. Create one or browse built-in databases.';
+            btnManageBulkEdit.disabled = true;
+            btnManageRename.disabled = true;
+            btnManageDelete.disabled = true;
+            return;
+        }
+
+        const stat = deckStatsMap.get(deck.id);
+        const typeLabel = deck.isCustom ? 'Personal database' : 'Built-in database';
+        const statsLabel = stat
+            ? `${stat.total} total cards, ${stat.due} due today`
+            : 'Not imported yet (will import when edited or started)';
+        const ruleHint = deck.isCustom ? '' : ' — Rename and Delete apply to personal databases only.';
+
+        manageDeckInfo.textContent = `${typeLabel} • ${statsLabel}${ruleHint}`;
+        btnManageBulkEdit.disabled = false;
+        btnManageRename.disabled = !deck.isCustom;
+        btnManageDelete.disabled = !deck.isCustom;
+    }
+
+    function populateManageDeckSelect(preserveId = null) {
+        manageDeckSelect.innerHTML = '';
+        if (availableDecks.length === 0) {
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = 'No databases available';
+            manageDeckSelect.appendChild(opt);
+            updateManageDeckState();
+            return;
+        }
+
+        availableDecks.forEach(deck => {
+            const opt = document.createElement('option');
+            opt.value = deck.id;
+            opt.textContent = `${deck.name} (${deck.isCustom ? 'Personal' : 'Built-in'})`;
+            manageDeckSelect.appendChild(opt);
+        });
+
+        if (preserveId && availableDecks.some(d => d.id === preserveId)) {
+            manageDeckSelect.value = preserveId;
+        }
+        updateManageDeckState();
+    }
+
+    function openManageDecksModal() {
+        if (!currentUser) return;
+        populateManageDeckSelect();
+        manageDecksModal.style.display = 'flex';
+    }
+
+    function closeManageDecksModal() {
+        manageDecksModal.style.display = 'none';
+    }
+
+    menuManageDecksBtn.addEventListener('click', () => {
+        closeCornerMenu();
+        openManageDecksModal();
+    });
+    btnManageDecksClose.addEventListener('click', closeManageDecksModal);
+    btnManageDecksDone.addEventListener('click', closeManageDecksModal);
+    manageDeckSelect.addEventListener('change', updateManageDeckState);
+
+    btnManageBulkEdit.addEventListener('click', () => {
+        const deck = availableDecks.find(d => d.id === manageDeckSelect.value);
+        if (!deck) return;
+        openBulkEditModal(deck);
+    });
+
+    btnManageRename.addEventListener('click', () => {
+        const deck = availableDecks.find(d => d.id === manageDeckSelect.value);
+        if (!deck || !deck.isCustom) return;
+        deckToRename = deck;
+        renameInput.value = deck.name;
+        renameModal.style.display = 'flex';
+        renameInput.focus();
+    });
+
+    btnManageDelete.addEventListener('click', async () => {
+        const deck = availableDecks.find(d => d.id === manageDeckSelect.value);
+        if (!deck || !deck.isCustom) return;
+
+        if (playerPage.style.display === 'block') {
+            showToast('Cannot delete a database during an active session.', 'error');
+            return;
+        }
+
+        const confirmed = await showConfirm(
+            'Delete Database',
+            `Are you sure you want to permanently delete "${deck.name}" and ALL its flashcards? This action cannot be undone.`,
+            'Delete Database',
+            true
+        );
+        if (!confirmed) return;
+
+        try {
+            const { error: e1 } = await supabase.from('user_flashcards').delete()
+                .eq('user_id', currentUser.id).eq('deck_key', deck.id);
+            if (e1) throw e1;
+
+            const { error: e2 } = await supabase.from('user_decks').delete()
+                .eq('user_id', currentUser.id).eq('deck_key', deck.id);
+            if (e2) throw e2;
+
+            selectedDecks = selectedDecks.filter(sd => sd.id !== deck.id);
+            showToast('Database deleted successfully.', 'success');
+            await fetchUserDecks();
+            populateManageDeckSelect();
+            scheduleObservationSnapshotSync();
+        } catch (err) {
+            showToast(`Failed to delete database: ${err.message}`, 'error');
+        }
+    });
+
     browseCatalogueBtn.addEventListener('click', async () => {
         if (!currentUser) return;
+        const labelSpan = browseCatalogueBtn.querySelector('span');
         browseCatalogueBtn.disabled = true;
-        browseCatalogueBtn.textContent = 'Loading Catalogue...';
+        if (labelSpan) labelSpan.textContent = 'Loading Catalogue...';
         try {
             const response = await fetch('./data/decks.json', { cache: 'no-store' });
             if (!response.ok) throw new Error('Could not load data/decks.json');
             const manifest = await response.json();
             catalogueDecks = Array.isArray(manifest.decks) ? manifest.decks : [];
-            
+
             const userDeckKeys = new Set(availableDecks.map(d => d.id));
-            
+            let addedCount = 0;
+
             catalogueDecks.forEach(bd => {
                 if (!userDeckKeys.has(bd.id)) {
                     availableDecks.push({
@@ -251,205 +1111,251 @@ document.addEventListener('DOMContentLoaded', async () => {
                         isCustom: false
                     });
                     userDeckKeys.add(bd.id);
+                    addedCount++;
                 }
             });
             renderDeckList();
+            populateManageDeckSelect(manageDeckSelect.value);
             browseCatalogueBtn.style.display = 'none';
+            if (addedCount > 0) {
+                showToast(`Loaded ${addedCount} built-in databases.`, 'success');
+            } else {
+                showToast('All built-in databases are already in your list.', 'info');
+            }
         } catch (e) {
-            alert(`Failed to load catalogue: ${e.message}`);
+            showToast(`Failed to load catalogue: ${e.message}`, 'error');
         } finally {
             browseCatalogueBtn.disabled = false;
-            browseCatalogueBtn.textContent = 'Browse Built-in Databases';
+            if (labelSpan) labelSpan.textContent = 'Browse Built-in Databases';
         }
     });
-    
+
     function renderDeckList() {
+        const hasRenderedCards = deckListContainer.querySelectorAll('.deck-card').length > 0;
+        const previouslyCheckedIds = new Set(
+            Array.from(deckListContainer.querySelectorAll('input[type="checkbox"]:checked')).map(c => c.value)
+        );
+        if (!hasRenderedCards) {
+            selectedDecks.forEach(sd => previouslyCheckedIds.add(sd.id));
+        }
+
         deckListContainer.innerHTML = '';
         if (availableDecks.length === 0) {
-            deckListContainer.innerHTML = '<p style="font-size:0.9em; color:var(--text-secondary);">No databases available. Create one or browse the catalogue.</p>';
+            deckListContainer.innerHTML = '<p style="font-size:0.9rem; color:var(--text-secondary); margin:0;">No databases yet. Use Menu &gt; Personal Database Creation or Edit Databases &gt; Browse Built-in Databases.</p>';
+            updateStartButton();
             return;
         }
-        
+
         const customDecks = availableDecks.filter(d => d.isCustom);
         const builtInDecksList = availableDecks.filter(d => !d.isCustom);
-        
-        function createDeckRow(deck) {
-            const row = document.createElement('div');
-            row.style.display = 'flex';
-            row.style.alignItems = 'center';
-            row.style.justifyContent = 'space-between';
-            row.style.marginBottom = '8px';
-            row.style.padding = '10px';
-            row.style.border = '1px solid var(--border-color)';
-            row.style.borderRadius = '8px';
-            row.style.backgroundColor = 'var(--input-bg)';
-            row.style.flexWrap = 'wrap';
-            row.style.gap = '8px';
-            
-            const leftDiv = document.createElement('div');
-            leftDiv.style.display = 'flex';
-            leftDiv.style.alignItems = 'center';
-            
+
+        function createDeckCard(deck) {
+            const isChecked = previouslyCheckedIds.has(deck.id);
+
+            const card = document.createElement('div');
+            card.className = 'deck-card' + (isChecked ? ' selected' : '');
+
+            const topDiv = document.createElement('div');
+            topDiv.className = 'deck-card-top';
+
+            const titleWrap = document.createElement('div');
+            titleWrap.className = 'deck-card-title-wrap';
+
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
+            checkbox.className = 'deck-checkbox';
             checkbox.id = `chk-${deck.id}`;
             checkbox.value = deck.id;
             checkbox.dataset.name = deck.name;
             checkbox.dataset.file = deck.file;
-            checkbox.style.cursor = 'pointer';
-            checkbox.style.width = '18px';
-            checkbox.style.height = '18px';
-            
-            if (selectedDecks.some(sd => sd.id === deck.id)) {
-                checkbox.checked = true;
-            }
-            
-            checkbox.addEventListener('change', updateStartButton);
-            
-            const label = document.createElement('label');
-            label.htmlFor = `chk-${deck.id}`;
-            label.textContent = deck.name;
-            label.style.marginLeft = '10px';
-            label.style.cursor = 'pointer';
-            label.style.fontWeight = '500';
-            label.style.color = 'var(--text-primary)';
-            
-            leftDiv.appendChild(checkbox);
-            leftDiv.appendChild(label);
+            checkbox.checked = isChecked;
 
-            // Bulk Edit Q&A Button for ALL databases
-            const bulkEditBtn = document.createElement('button');
-            bulkEditBtn.type = 'button';
-            bulkEditBtn.className = 'db-action-btn';
-            bulkEditBtn.innerHTML = '📝';
-            bulkEditBtn.title = 'Edit All Questions & Answers';
-            bulkEditBtn.style.marginLeft = '8px';
-            bulkEditBtn.onclick = (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                openBulkEditModal(deck);
-            };
-            leftDiv.appendChild(bulkEditBtn);
-            
-            if (deck.isCustom) {
-                const editBtn = document.createElement('button');
-                editBtn.type = 'button';
-                editBtn.className = 'db-action-btn';
-                editBtn.innerHTML = '✏️';
-                editBtn.title = 'Rename Database';
-                editBtn.style.marginLeft = '4px';
-                editBtn.onclick = (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    deckToRename = deck;
-                    renameInput.value = deck.name;
-                    renameModal.style.display = 'flex';
-                };
-                leftDiv.appendChild(editBtn);
-                
-                const delDbBtn = document.createElement('button');
-                delDbBtn.type = 'button';
-                delDbBtn.className = 'db-action-btn';
-                delDbBtn.innerHTML = '🗑️';
-                delDbBtn.title = 'Delete Database';
-                delDbBtn.style.marginLeft = '4px';
-                delDbBtn.onclick = async (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (playerPage.style.display === 'block') {
-                        alert("Cannot delete a database while a practice session is active. Please return to settings first.");
-                        return;
-                    }
-                    if (confirm(`Are you sure you want to completely delete "${deck.name}" and ALL its flashcards? This cannot be undone.`)) {
-                        try {
-                            const { error: e1 } = await supabase.from('user_flashcards').delete()
-                                .eq('user_id', currentUser.id).eq('deck_key', deck.id);
-                            if(e1) throw e1;
-                            
-                            const { error: e2 } = await supabase.from('user_decks').delete()
-                                .eq('user_id', currentUser.id).eq('deck_key', deck.id);
-                            if(e2) throw e2;
-                            
-                            alert("Database deleted successfully.");
-                            selectedDecks = selectedDecks.filter(sd => sd.id !== deck.id);
-                            await fetchUserDecks();
-                        } catch(err) {
-                            alert(`Failed to delete database: ${err.message}`);
-                        }
-                    }
-                };
-                leftDiv.appendChild(delDbBtn);
+            const titleSpan = document.createElement('span');
+            titleSpan.className = 'deck-card-title';
+            titleSpan.textContent = deck.name;
+
+            titleWrap.appendChild(checkbox);
+            titleWrap.appendChild(titleSpan);
+            topDiv.appendChild(titleWrap);
+
+            // Badges (Due Today + Total Cards)
+            const badgesDiv = document.createElement('div');
+            badgesDiv.className = 'deck-badges';
+
+            const stat = deckStatsMap.get(deck.id);
+            if (stat) {
+                const dueBadge = document.createElement('span');
+                if (stat.due > 0) {
+                    dueBadge.className = 'deck-badge badge-due';
+                    dueBadge.textContent = `${stat.due} due`;
+                } else if (stat.total > 0) {
+                    dueBadge.className = 'deck-badge badge-done';
+                    dueBadge.textContent = 'Caught up';
+                } else {
+                    dueBadge.className = 'deck-badge badge-neutral';
+                    dueBadge.textContent = '0 cards';
+                }
+                badgesDiv.appendChild(dueBadge);
+
+                const totalBadge = document.createElement('span');
+                totalBadge.className = 'deck-badge badge-neutral';
+                totalBadge.textContent = `${stat.total} total`;
+                badgesDiv.appendChild(totalBadge);
+            } else {
+                const builtInBadge = document.createElement('span');
+                builtInBadge.className = 'deck-badge badge-neutral';
+                builtInBadge.textContent = 'Built-in';
+                badgesDiv.appendChild(builtInBadge);
             }
-            
-            const rightDiv = document.createElement('div');
-            rightDiv.style.display = 'flex';
-            rightDiv.style.alignItems = 'center';
-            rightDiv.style.gap = '8px';
-            
+
+            // Hard Limit Control
+            const limitControl = document.createElement('div');
+            limitControl.className = 'deck-limit-control';
+
+            const savedLimit = localStorage.getItem(`sfp_limit_${deck.id}`);
+            const initialLimit = savedLimit ? (parseInt(savedLimit, 10) || 5) : 5;
+
+            const limitMeta = document.createElement('div');
+            limitMeta.className = 'deck-limit-meta';
+
             const limitLabel = document.createElement('label');
-            limitLabel.textContent = 'Hard Limit:';
-            limitLabel.style.fontSize = '0.85em';
-            limitLabel.style.color = 'var(--text-secondary)';
-            
+            limitLabel.className = 'deck-limit-label';
+            limitLabel.htmlFor = `limit-${deck.id}`;
+            limitLabel.textContent = 'Hard Limit';
+
+            const limitHint = document.createElement('span');
+            limitHint.className = 'deck-limit-hint';
+            limitHint.textContent = `~${initialLimit * 3} cards/chunk`;
+
+            limitMeta.appendChild(limitLabel);
+            limitMeta.appendChild(limitHint);
+
             const limitInput = document.createElement('input');
             limitInput.type = 'number';
+            limitInput.className = 'deck-limit-input';
             limitInput.id = `limit-${deck.id}`;
-            const savedLimit = localStorage.getItem(`sfp_limit_${deck.id}`);
-            limitInput.value = savedLimit ? savedLimit : '5';
+            limitInput.value = String(initialLimit);
             limitInput.min = '5';
             limitInput.max = '200';
-            limitInput.style.width = '65px';
-            limitInput.style.padding = '4px 8px';
-            
-            limitInput.addEventListener('change', (e) => {
-                let val = parseInt(e.target.value);
-                if (isNaN(val) || val < 5) val = 5;
-                e.target.value = val;
-                localStorage.setItem(`sfp_limit_${deck.id}`, val);
+
+            limitControl.addEventListener('click', (e) => {
+                e.stopPropagation();
             });
-            
-            rightDiv.appendChild(limitLabel);
-            rightDiv.appendChild(limitInput);
-            
-            row.appendChild(leftDiv);
-            row.appendChild(rightDiv);
-            return row;
+
+            limitInput.addEventListener('input', () => {
+                const raw = parseInt(limitInput.value, 10);
+                const previewVal = (!Number.isNaN(raw) && raw >= 5) ? raw : 5;
+                limitHint.textContent = `~${previewVal * 3} cards/chunk`;
+                updateStartButton();
+            });
+
+            limitInput.addEventListener('change', (e) => {
+                let val = parseInt(e.target.value, 10);
+                if (Number.isNaN(val) || val < 5) val = 5;
+                if (val > 200) val = 200;
+                e.target.value = val;
+                limitHint.textContent = `~${val * 3} cards/chunk`;
+                localStorage.setItem(`sfp_limit_${deck.id}`, val);
+                updateStartButton();
+            });
+
+            limitControl.appendChild(limitMeta);
+            limitControl.appendChild(limitInput);
+
+            // Whole-card click to toggle selection
+            card.addEventListener('click', (e) => {
+                if (e.target.closest('.deck-limit-control')) return;
+                if (e.target !== checkbox) {
+                    checkbox.checked = !checkbox.checked;
+                }
+                card.classList.toggle('selected', checkbox.checked);
+                updateStartButton();
+            });
+
+            checkbox.addEventListener('change', () => {
+                card.classList.toggle('selected', checkbox.checked);
+                updateStartButton();
+            });
+
+            card.appendChild(topDiv);
+            card.appendChild(badgesDiv);
+            card.appendChild(limitControl);
+            return card;
+        }
+
+        function appendDeckGroup(title, list) {
+            const section = document.createElement('div');
+            section.className = 'deck-group-section';
+
+            const h4 = document.createElement('h4');
+            h4.textContent = title;
+            section.appendChild(h4);
+
+            const grid = document.createElement('div');
+            grid.className = 'deck-grid';
+            list.forEach(d => grid.appendChild(createDeckCard(d)));
+            section.appendChild(grid);
+
+            deckListContainer.appendChild(section);
         }
 
         if (customDecks.length > 0) {
-            const h4 = document.createElement('h4');
-            h4.textContent = "My Personal Databases";
-            deckListContainer.appendChild(h4);
-            customDecks.forEach(d => deckListContainer.appendChild(createDeckRow(d)));
+            appendDeckGroup(`My Personal Databases (${customDecks.length})`, customDecks);
         }
-        
+
         if (builtInDecksList.length > 0) {
-            const h4 = document.createElement('h4');
-            h4.textContent = customDecks.length > 0 ? "Built-in / Imported Databases" : "Databases";
-            deckListContainer.appendChild(h4);
-            builtInDecksList.forEach(d => deckListContainer.appendChild(createDeckRow(d)));
+            const label = customDecks.length > 0
+                ? `Built-in / Imported Databases (${builtInDecksList.length})`
+                : `Databases (${builtInDecksList.length})`;
+            appendDeckGroup(label, builtInDecksList);
         }
-        
+
         updateStartButton();
     }
-    
+
     function updateStartButton() {
         const checkboxes = deckListContainer.querySelectorAll('input[type="checkbox"]:checked');
-        if (checkboxes.length > 0) {
-            startLearningBtn.disabled = false;
-            startLearningBtn.textContent = `Start Learning (${checkboxes.length} Selected) 🚀`;
-        } else {
-            startLearningBtn.disabled = true;
-            startLearningBtn.textContent = 'Select at least one database';
+        const count = checkboxes.length;
+
+        if (count === 0) {
+            if (stickySummaryTitle) stickySummaryTitle.textContent = 'No databases selected';
+            if (stickySummarySub) stickySummarySub.textContent = 'Click any database card above to select';
+            setStartButtonContent('Select Database', true);
+            return;
         }
+
+        let totalDue = 0;
+        let approxChunk = 0;
+
+        checkboxes.forEach(chk => {
+            const limitEl = document.getElementById(`limit-${chk.value}`);
+            const rawLimit = limitEl ? parseInt(limitEl.value, 10) : 5;
+            const limit = (!Number.isNaN(rawLimit) && rawLimit >= 5) ? rawLimit : 5;
+            const stat = deckStatsMap.get(chk.value);
+
+            if (stat) {
+                totalDue += stat.due;
+                approxChunk += Math.min(stat.due, limit * 3);
+            } else {
+                approxChunk += limit * 3;
+            }
+        });
+
+        if (stickySummaryTitle) {
+            stickySummaryTitle.textContent = `${count} ${count === 1 ? 'Database' : 'Databases'} Selected`;
+        }
+        if (stickySummarySub) {
+            stickySummarySub.textContent = `~${approxChunk} cards in chunk • ${totalDue} due today`;
+        }
+        setStartButtonContent('Start Learning', false);
     }
 
-    // --- Bulk Edit Modal Logic (All Questions & Answers in a Deck) ---
+    // --- Bulk Edit Modal Logic ---
     async function openBulkEditModal(deck) {
         if (!currentUser) return;
         bulkEditingDeck = deck;
         bulkOriginalCards = [];
-        bulkEditTitle.textContent = `Edit: ${deck.name} 📝`;
+        bulkEditTitle.textContent = `Edit: ${deck.name}`;
         bulkEditCount.textContent = 'Loading...';
         bulkEditTextarea.value = '';
         bulkEditTextarea.disabled = true;
@@ -459,11 +1365,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         bulkEditModal.style.display = 'flex';
 
         try {
-            // Ensure built-in decks are imported into Supabase first
             await importDeckForUserIfNeeded(deck);
 
-            let fetchedCards = [];
-            let fetchLimit = 1000;
+            const fetchedCards = [];
+            const fetchLimit = 1000;
             let fetchOffset = 0;
             let hasMore = true;
 
@@ -494,7 +1399,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             bulkEditTextarea.focus();
         } catch (err) {
             bulkEditStatus.textContent = `Failed to load cards: ${err.message}`;
-            bulkEditStatus.style.color = '#e74c3c';
+            bulkEditStatus.style.color = 'var(--btn-fail-bg)';
         }
     }
 
@@ -529,7 +1434,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         if (errors.length > 0) {
-            alert(`ফরম্যাটিং ভুল পাওয়া গেছে (${errors.length}টি):\n${errors[0]}\n\nপ্রতিটি লাইন অবশ্যই 'Question > Answer' ফরম্যাটে হতে হবে।`);
+            bulkEditStatus.textContent = `Formatting error found (${errors.length}): ${errors[0]} — Every line must use 'Question > Answer' format.`;
+            bulkEditStatus.style.color = 'var(--btn-fail-bg)';
             return;
         }
 
@@ -542,7 +1448,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             const todayStr = getLocalDate();
             const usedOriginalIds = new Set();
 
-            // Build lookup maps to preserve SRS stats for edited/unchanged cards
             const byQuestion = new Map();
             const byAnswer = new Map();
             bulkOriginalCards.forEach(orig => {
@@ -555,7 +1460,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const matchedOriginals = new Array(parsedLines.length).fill(null);
 
-            // Pass 1: Match by exact question
             parsedLines.forEach((item, i) => {
                 const candidates = byQuestion.get(item.question) || [];
                 const match = candidates.find(c => !usedOriginalIds.has(c.id));
@@ -565,7 +1469,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             });
 
-            // Pass 2: Match remaining by exact answer (if question text was edited)
             parsedLines.forEach((item, i) => {
                 if (matchedOriginals[i]) return;
                 const candidates = byAnswer.get(item.answer) || [];
@@ -585,22 +1488,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                         question: item.question,
                         answer: item.answer
                     });
-                } else {
-                    return cardToCloudRow({
-                        id: crypto.randomUUID(),
-                        deck_key: bulkEditingDeck.id,
-                        question: item.question,
-                        answer: item.answer,
-                        level: 0,
-                        score: 0,
-                        next_review: todayStr,
-                        pass_streak: 0,
-                        new_consecutive: 0
-                    });
                 }
+                return cardToCloudRow({
+                    id: crypto.randomUUID(),
+                    deck_key: bulkEditingDeck.id,
+                    question: item.question,
+                    answer: item.answer,
+                    level: 0,
+                    score: 0,
+                    next_review: todayStr,
+                    pass_streak: 0,
+                    new_consecutive: 0
+                });
             });
 
-            // Delete cards that were removed from the text window
             const deletedIds = bulkOriginalCards
                 .filter(orig => !usedOriginalIds.has(orig.id))
                 .map(orig => orig.id);
@@ -614,7 +1515,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (delErr) throw delErr;
             }
 
-            // Upsert updated + newly added cards
             for (let i = 0; i < finalRows.length; i += 200) {
                 const { error: upsertErr } = await supabase.from('user_flashcards')
                     .upsert(finalRows.slice(i, i + 200), { onConflict: 'id' });
@@ -624,10 +1524,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             bulkEditModal.style.display = 'none';
             bulkEditingDeck = null;
             bulkOriginalCards = [];
-            alert(`Saved successfully! Total cards: ${finalRows.length}`);
+            showToast(`Saved successfully. Total cards: ${finalRows.length}`, 'success');
+            await fetchUserDecks();
+            scheduleObservationSnapshotSync();
         } catch (err) {
             bulkEditStatus.textContent = `Save failed: ${err.message}`;
-            bulkEditStatus.style.color = '#e74c3c';
+            bulkEditStatus.style.color = 'var(--btn-fail-bg)';
         } finally {
             btnBulkSave.disabled = false;
             bulkEditTextarea.disabled = false;
@@ -638,7 +1540,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         renameModal.style.display = 'none';
         deckToRename = null;
     };
-    
+
+    renameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            btnRenameSave.click();
+        }
+    });
+
     btnRenameSave.onclick = async () => {
         const newName = renameInput.value.trim();
         if (!newName || !deckToRename) return;
@@ -649,22 +1558,23 @@ document.addEventListener('DOMContentLoaded', async () => {
                 .eq('deck_key', deckToRename.id);
             if (error) throw error;
             renameModal.style.display = 'none';
-            
+
             const inSelected = selectedDecks.find(sd => sd.id === deckToRename.id);
             if (inSelected) inSelected.name = newName;
-            
+
+            showToast('Database renamed.', 'success');
             await fetchUserDecks();
-        } catch(err) {
-            alert(`Rename failed: ${err.message}`);
+        } catch (err) {
+            showToast(`Rename failed: ${err.message}`, 'error');
         }
     };
 
     function parseCreationText(text) {
         const todayStr = getLocalDate();
         const parsed = [];
-        let errors = [];
+        const errors = [];
         const lines = text.split(/\r?\n/);
-        
+
         lines.forEach((line, index) => {
             const trimmed = line.trim();
             if (!trimmed) return;
@@ -677,11 +1587,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 id: crypto.randomUUID(),
                 question: parts[0].trim(),
                 answer: parts[1].trim(),
-                level: (parts.length > 2 && !isNaN(parseInt(parts[2]))) ? parseInt(parts[2]) : 0,
-                score: (parts.length > 3 && !isNaN(parseInt(parts[3]))) ? parseInt(parts[3]) : 0,
+                level: (parts.length > 2 && !Number.isNaN(parseInt(parts[2], 10))) ? parseInt(parts[2], 10) : 0,
+                score: (parts.length > 3 && !Number.isNaN(parseInt(parts[3], 10))) ? parseInt(parts[3], 10) : 0,
                 next_review: (parts.length > 4 && parts[4].trim() !== '') ? parts[4].trim() : todayStr,
-                pass_streak: (parts.length > 5 && !isNaN(parseInt(parts[5]))) ? parseInt(parts[5]) : 0,
-                new_consecutive: (parts.length > 6 && !isNaN(parseInt(parts[6]))) ? parseInt(parts[6]) : 0
+                pass_streak: (parts.length > 5 && !Number.isNaN(parseInt(parts[5], 10))) ? parseInt(parts[5], 10) : 0,
+                new_consecutive: (parts.length > 6 && !Number.isNaN(parseInt(parts[6], 10))) ? parseInt(parts[6], 10) : 0
             });
         });
         return { parsed, errors };
@@ -691,83 +1601,88 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!currentUser) return;
         createDbFeedback.textContent = '';
         createDbFeedback.style.color = 'var(--text-body)';
-        
+
         const dbName = createDbName.value.trim();
         if (!dbName) {
-            createDbFeedback.textContent = "Please enter a database name.";
-            createDbFeedback.style.color = '#e74c3c';
+            createDbFeedback.textContent = 'Please enter a database name.';
+            createDbFeedback.style.color = 'var(--btn-fail-bg)';
             return;
         }
 
         let rawText = createDbText.value;
         const file = createDbFile.files[0];
-        
+
         if (!rawText.trim() && !file) {
-            createDbFeedback.textContent = "Please upload a TXT file or paste content.";
-            createDbFeedback.style.color = '#e74c3c';
+            createDbFeedback.textContent = 'Please upload a TXT file or paste content.';
+            createDbFeedback.style.color = 'var(--btn-fail-bg)';
             return;
         }
 
         createDbBtn.disabled = true;
         createDbBtn.textContent = 'Creating...';
-        
+
         try {
             if (file) {
                 rawText = await file.text();
             }
-            
+
             const { parsed, errors } = parseCreationText(rawText);
-            
+
             if (errors.length > 0) {
-                const proceed = confirm(`Found ${errors.length} formatting errors.\nFirst error: ${errors[0]}\n\nDo you want to discard invalid lines and proceed with ${parsed.length} valid cards?`);
-                if (!proceed) throw new Error("Creation aborted due to formatting errors.");
+                const proceed = await showConfirm(
+                    'Formatting Warnings',
+                    `Found ${errors.length} formatting errors.\nFirst error: ${errors[0]}\n\nDo you want to discard invalid lines and proceed with ${parsed.length} valid cards?`,
+                    'Proceed',
+                    false
+                );
+                if (!proceed) throw new Error('Creation aborted due to formatting errors.');
             }
-            
+
             if (parsed.length === 0) {
-                throw new Error("No valid flashcards found. Cannot create empty database.");
+                throw new Error('No valid flashcards found. Cannot create empty database.');
             }
 
             const newDeckKey = `custom:${crypto.randomUUID()}`;
-            
+
             const { error: e1 } = await supabase.from('user_decks').insert({
                 user_id: currentUser.id,
                 deck_key: newDeckKey,
                 deck_name: dbName
             });
             if (e1) throw e1;
-            
+
             const rows = parsed.map(c => {
                 c.deck_key = newDeckKey;
                 return cardToCloudRow(c);
             });
-            
+
             let insertionSuccess = true;
             for (let i = 0; i < rows.length; i += 200) {
                 const { error: e2 } = await supabase.from('user_flashcards').insert(rows.slice(i, i + 200));
                 if (e2) {
                     insertionSuccess = false;
-                    console.error("Insertion failed at batch", i, e2);
+                    console.error('Insertion failed at batch', i, e2);
                     break;
                 }
             }
-            
+
             if (!insertionSuccess) {
                 await supabase.from('user_flashcards').delete().eq('user_id', currentUser.id).eq('deck_key', newDeckKey);
                 await supabase.from('user_decks').delete().eq('user_id', currentUser.id).eq('deck_key', newDeckKey);
-                throw new Error("Failed to insert cards completely. Database creation rolled back.");
+                throw new Error('Failed to insert cards completely. Database creation rolled back.');
             }
-            
+
             createDbName.value = '';
             createDbText.value = '';
             createDbFile.value = '';
-            createDbFeedback.textContent = `Success! "${dbName}" created with ${parsed.length} cards.`;
-            createDbFeedback.style.color = '#27ae60';
-            
+            closePersonalDbModal();
+            showToast(`"${dbName}" created with ${parsed.length} cards.`, 'success');
+
             await fetchUserDecks();
-            
+            scheduleObservationSnapshotSync();
         } catch (err) {
             createDbFeedback.textContent = err.message;
-            createDbFeedback.style.color = '#e74c3c';
+            createDbFeedback.style.color = 'var(--btn-fail-bg)';
         } finally {
             createDbBtn.disabled = false;
             createDbBtn.textContent = 'Create Database';
@@ -776,29 +1691,29 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     async function importDeckForUserIfNeeded(deck) {
         if (deck.file === 'personal') return;
-        
+
         const { data: savedDeck, error: e1 } = await supabase
             .from('user_decks')
             .select('id')
             .eq('user_id', currentUser.id)
             .eq('deck_key', deck.id).maybeSingle();
-            
+
         if (e1) throw e1;
         if (savedDeck) {
             deck.file = 'personal';
-            return; 
+            return;
         }
-        
+
         const response = await fetch(deck.file, { cache: 'no-store' });
         if (!response.ok) throw new Error(`Could not fetch ${deck.file}`);
         const text = await response.text();
-        const { parsed } = parseCreationText(text); 
-        
+        const { parsed } = parseCreationText(text);
+
         const { error: e2 } = await supabase
             .from('user_decks')
             .upsert({ user_id: currentUser.id, deck_key: deck.id, deck_name: deck.name }, { onConflict: 'user_id,deck_key' });
         if (e2) throw e2;
-        
+
         if (parsed.length > 0) {
             const { data: existingCards, error: e3 } = await supabase
                 .from('user_flashcards')
@@ -806,10 +1721,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 .eq('user_id', currentUser.id)
                 .eq('deck_key', deck.id);
             if (e3) throw e3;
-            
+
             const existingSet = new Set((existingCards || []).map(c => c.question));
             const newCards = parsed.filter(c => !existingSet.has(c.question));
-            
+
             if (newCards.length > 0) {
                 const rows = newCards.map(c => {
                     c.deck_key = deck.id;
@@ -824,6 +1739,26 @@ document.addEventListener('DOMContentLoaded', async () => {
         deck.file = 'personal';
     }
 
+    async function initializeSignedInUser() {
+        if (!currentUser) return;
+        const targetId = currentUser.id;
+        loadedUserId = targetId;
+        await Promise.all([
+            fetchUserSettings(),
+            fetchUserDecks()
+        ]);
+        if (currentUser && currentUser.id === targetId) {
+            syncTodayObservationSnapshotQuietly();
+        }
+    }
+
+    authPassword.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            loginBtn.click();
+        }
+    });
+
     loginBtn.addEventListener('click', async () => {
         const email = authEmail.value.trim();
         const password = authPassword.value;
@@ -834,9 +1769,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             const { data, error } = await supabase.auth.signInWithPassword({ email, password });
             if (error) throw error;
             currentUser = data.user;
+            setAuthFeedback('', 'info');
             updateAuthUI();
-            await fetchUserDecks();
-            setAuthFeedback('Login successful. Select databases.', 'success');
+            await initializeSignedInUser();
         } catch (error) {
             setAuthFeedback(error.message || 'Login failed.', 'error');
         } finally {
@@ -856,9 +1791,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (error) throw error;
             if (data.session && data.user) {
                 currentUser = data.user;
+                setAuthFeedback('', 'info');
                 updateAuthUI();
-                await fetchUserDecks();
-                setAuthFeedback('Account created. Select databases.', 'success');
+                await initializeSignedInUser();
             } else {
                 setAuthFeedback('Account created. Check your email to confirm, then log in.', 'success');
             }
@@ -870,13 +1805,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     logoutBtn.addEventListener('click', async () => {
+        closeCornerMenu();
+        await flushObservationSnapshot();
         await supabase.auth.signOut();
         currentUser = null;
-        combinedDueQueue = [];
-        selectedDecks = [];
-        currentItem = null;
-        globalTotalCards = 0;
-        globalTotalDue = 0;
+        loadedUserId = null;
+        resetSessionState();
         updateAuthUI();
         setAuthFeedback('You have been logged out.', 'success');
         setCloudStatus('Sign in to sync your data.');
@@ -886,28 +1820,39 @@ document.addEventListener('DOMContentLoaded', async () => {
         supabase.auth.getSession().then(({ data }) => {
             currentUser = data?.session?.user || null;
             updateAuthUI();
-            if (currentUser) {
-                fetchUserDecks().catch(e => setAuthFeedback(e.message, 'error'));
+            if (currentUser && loadedUserId !== currentUser.id) {
+                initializeSignedInUser().catch(e => showToast(e.message, 'error'));
             }
         });
+
         supabase.auth.onAuthStateChange((event, session) => {
             currentUser = session?.user || null;
+            if (!currentUser) {
+                loadedUserId = null;
+                resetSessionState();
+                updateAuthUI();
+                return;
+            }
             updateAuthUI();
+            if (loadedUserId !== currentUser.id) {
+                initializeSignedInUser().catch(e => showToast(e.message, 'error'));
+            }
         });
     }
 
+    // --- Core Chunk Generation (Preserved) ---
     function generateChunkForDeck(dueCards, hardWordsLimit) {
         const todayStr = getLocalDate();
         const todayDate = new Date(todayStr);
-        
+
         const newLimit = 5;
         const reviewLimit = (hardWordsLimit * 2) - 5;
         const totalTarget = hardWordsLimit + reviewLimit + newLimit;
-        
-        let newPool = [];
-        let highLevelPool = [];
-        let hardPool = [];
-        
+
+        const newPool = [];
+        const highLevelPool = [];
+        const hardPool = [];
+
         dueCards.forEach(card => {
             if (card.level === 0 && card.score === 0) {
                 newPool.push(card);
@@ -917,38 +1862,38 @@ document.addEventListener('DOMContentLoaded', async () => {
                 hardPool.push(card);
             }
         });
-        
+
         const getOverdueDays = (reviewDateStr) => {
             const reviewDate = new Date(reviewDateStr);
             const diffTime = todayDate - reviewDate;
             return diffTime > 0 ? Math.floor(diffTime / (1000 * 60 * 60 * 24)) : 0;
         };
-        
+
         const prioritySort = (a, b) => {
             const weightA = (getOverdueDays(a.next_review) * 2) - a.score;
             const weightB = (getOverdueDays(b.next_review) * 2) - b.score;
             return weightB - weightA;
         };
-        
+
         hardPool.sort(prioritySort);
         highLevelPool.sort(prioritySort);
         newPool.sort(() => Math.random() - 0.5);
-        
-        let selectedHard = hardPool.slice(0, hardWordsLimit);
-        let selectedReview = highLevelPool.slice(0, reviewLimit);
-        let selectedNew = newPool.slice(0, newLimit);
-        
-        let currentSelectedTotal = selectedHard.length + selectedReview.length + selectedNew.length;
+
+        const selectedHard = hardPool.slice(0, hardWordsLimit);
+        const selectedReview = highLevelPool.slice(0, reviewLimit);
+        const selectedNew = newPool.slice(0, newLimit);
+
+        const currentSelectedTotal = selectedHard.length + selectedReview.length + selectedNew.length;
         let selectedFiller = [];
-        
+
         if (currentSelectedTotal < totalTarget) {
-            let remainingDue = [
+            const remainingDue = [
                 ...hardPool.slice(hardWordsLimit),
                 ...highLevelPool.slice(reviewLimit),
                 ...newPool.slice(newLimit)
             ];
             if (remainingDue.length > 0) {
-                let shortfall = totalTarget - currentSelectedTotal;
+                const shortfall = totalTarget - currentSelectedTotal;
                 remainingDue.sort((a, b) => {
                     const fillerA = (getOverdueDays(a.next_review) * 2) + a.score;
                     const fillerB = (getOverdueDays(b.next_review) * 2) + b.score;
@@ -957,88 +1902,91 @@ document.addEventListener('DOMContentLoaded', async () => {
                 selectedFiller = remainingDue.slice(0, shortfall);
             }
         }
-        
+
         selectedHard.forEach(card => card._shuffleWeight = (Math.random() * 0.7) - 0.5);
         selectedReview.forEach(card => card._shuffleWeight = (Math.random() * 0.8) - 0.4);
         selectedNew.forEach(card => card._shuffleWeight = (Math.random() * 0.9) - 0.5);
         selectedFiller.forEach(card => card._shuffleWeight = (Math.random() * 0.8) - 0.3);
-        
-        let finalQueue = [...selectedHard, ...selectedReview, ...selectedNew, ...selectedFiller];
+
+        const finalQueue = [...selectedHard, ...selectedReview, ...selectedNew, ...selectedFiller];
         finalQueue.sort((a, b) => a._shuffleWeight - b._shuffleWeight);
         finalQueue.forEach(card => delete card._shuffleWeight);
-        
+
         return finalQueue;
     }
 
     async function initializeCombinedSession() {
         if (!currentUser) return;
-        
+
         const checkboxes = deckListContainer.querySelectorAll('input[type="checkbox"]:checked');
         selectedDecks = Array.from(checkboxes).map(chk => {
             const limitInput = document.getElementById(`limit-${chk.value}`);
-            let parsedLimit = parseInt(limitInput.value);
+            const parsedLimit = parseInt(limitInput.value, 10);
             return {
                 id: chk.value,
                 name: chk.dataset.name,
                 file: chk.dataset.file,
-                hardWordsLimit: (!isNaN(parsedLimit) && parsedLimit >= 5) ? parsedLimit : 5
+                hardWordsLimit: (!Number.isNaN(parsedLimit) && parsedLimit >= 5) ? parsedLimit : 5
             };
         });
-        
+
         if (selectedDecks.length === 0) return;
-        
+
         startLearningBtn.disabled = true;
         updateMessage('Preparing databases...', 'info-message');
         setCloudStatus('Preparing databases...', 'info-message');
-        
+
         try {
+            // Ensure latest Supabase settings are active for this session
+            await fetchUserSettings();
+
             for (const deck of selectedDecks) {
                 await importDeckForUserIfNeeded(deck);
             }
-            
+
             await buildNextChunk();
-            
+
+            updateMessage('', '');
             setupPage.style.display = 'none';
             playerPage.style.display = 'block';
             drawFlashcard();
-            
-        } catch(error) {
+        } catch (error) {
             updateMessage(`Failed to initialize: ${error.message}`, 'error-message');
             setCloudStatus(`Init Failed: ${error.message}`, 'error-message');
             startLearningBtn.disabled = false;
         }
     }
-    
+
     async function buildNextChunk() {
         if (pendingSaves.length > 0) {
             setCloudStatus('Waiting for pending saves to finish...', 'info-message');
             await Promise.all(pendingSaves);
         }
-        
+
         setCloudStatus('Generating new chunks...', 'info-message');
-        
+
         let tempDueQueue = [];
         let tempTotalCards = 0;
         let tempTotalDue = 0;
-        let deckChunks = [];
-        
+        const deckChunks = [];
+
         modalDeckSelect.innerHTML = '';
         const todayStr = getLocalDate();
-        
+
         try {
             for (const deck of selectedDecks) {
                 const opt = document.createElement('option');
                 opt.value = deck.id;
                 opt.textContent = deck.name;
                 modalDeckSelect.appendChild(opt);
-                
+
                 const { count: totalCount, error: err1 } = await supabase.from('user_flashcards')
                     .select('id', { count: 'exact', head: true })
                     .eq('user_id', currentUser.id)
                     .eq('deck_key', deck.id);
                 if (err1) throw err1;
                 tempTotalCards += (totalCount || 0);
-                
+
                 const { count: dueCount, error: err2 } = await supabase.from('user_flashcards')
                     .select('id', { count: 'exact', head: true })
                     .eq('user_id', currentUser.id)
@@ -1047,20 +1995,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (err2) throw err2;
                 tempTotalDue += (dueCount || 0);
 
-                let dueCards = [];
-                let fetchLimit = 1000;
+                const dueCards = [];
+                const fetchLimit = 1000;
                 let fetchOffset = 0;
                 let hasMore = true;
-                
+
                 while (hasMore) {
                     const { data: pageCards, error: err3 } = await supabase.from('user_flashcards')
                         .select('id,deck_key,question,answer,level,score,next_review,pass_streak,new_consecutive')
                         .eq('user_id', currentUser.id)
                         .eq('deck_key', deck.id)
                         .lte('next_review', todayStr)
-                        .order('next_review', { ascending: true }) 
+                        .order('next_review', { ascending: true })
                         .range(fetchOffset, fetchOffset + fetchLimit - 1);
-                        
+
                     if (err3) throw err3;
                     if (pageCards && pageCards.length > 0) {
                         dueCards.push(...pageCards);
@@ -1070,7 +2018,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         hasMore = false;
                     }
                 }
-                
+
                 if (dueCards.length > 0) {
                     const formattedCards = dueCards.map(c => ({
                         ...c,
@@ -1083,9 +2031,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     deckChunks.push(chunk);
                 }
             }
-            
-            let merged = [];
-            let maxLength = deckChunks.reduce((max, chunk) => Math.max(max, chunk.length), 0);
+
+            const merged = [];
+            const maxLength = deckChunks.reduce((max, chunk) => Math.max(max, chunk.length), 0);
             for (let i = 0; i < maxLength; i++) {
                 for (const chunk of deckChunks) {
                     if (chunk[i]) {
@@ -1096,59 +2044,51 @@ document.addEventListener('DOMContentLoaded', async () => {
             tempDueQueue = merged;
 
             combinedDueQueue = tempDueQueue;
+            chunkInitialCount = tempDueQueue.length;
             globalTotalCards = tempTotalCards;
             globalTotalDue = tempTotalDue;
-            
+
             recentCardTracker = [];
             hasUnsavedChanges = false;
             updateBoard();
             nextCard();
-            setCloudStatus(`Ready! Active session (Winning Streak: ${selectedWinningStreak}).`, 'success-message');
-            
+            setCloudStatus(`Ready. Active session (Winning Streak: ${userSettings.winning_streak}).`, 'success-message');
         } catch (error) {
-            console.error("Chunk Build Error:", error);
+            console.error('Chunk Build Error:', error);
             throw error;
         }
     }
 
-    // Open Winning Streak Modal when Start Learning is clicked
     startLearningBtn.addEventListener('click', () => {
         const checkboxes = deckListContainer.querySelectorAll('input[type="checkbox"]:checked');
         if (checkboxes.length === 0) return;
-
-        const currentVal = parseInt(streakThresholdInput?.value);
-        if (currentVal === 2 || currentVal === 3) {
-            syncStreakToggleUI(currentVal);
-        } else {
-            syncStreakToggleUI(selectedWinningStreak === 3 ? 3 : 2);
-        }
-        streakModal.style.display = 'flex';
-    });
-
-    btnStreakCancel.addEventListener('click', () => {
-        streakModal.style.display = 'none';
-    });
-
-    btnStreakConfirm.addEventListener('click', () => {
-        streakModal.style.display = 'none';
         initializeCombinedSession();
     });
-    
+
     loadMoreBtn.addEventListener('click', async () => {
         loadMoreBtn.style.display = 'none';
         try {
             await buildNextChunk();
         } catch (e) {
             setCloudStatus(`Failed to load chunk: ${e.message}`, 'error-message');
-            loadMoreBtn.style.display = 'inline-block';
+            loadMoreBtn.style.display = 'inline-flex';
         }
     });
 
-    backBtn.addEventListener('click', () => {
+    backBtn.addEventListener('click', async () => {
         playerPage.style.display = 'none';
         setupPage.style.display = 'block';
-        updateStartButton(); 
-        fetchUserDecks(); 
+        updateStartButton();
+        if (pendingSaves.length > 0) {
+            await Promise.allSettled(pendingSaves);
+        }
+        fetchUserDecks();
+        if (hasPendingObservationSync || pendingPassedByDate.size > 0) {
+            hasPendingObservationSync = true;
+            flushObservationSnapshot();
+        } else {
+            syncTodayObservationSnapshotQuietly();
+        }
     });
 
     async function saveCardToCloud(card, quiet = false) {
@@ -1169,16 +2109,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     syncBtn.addEventListener('click', async () => {
         if (pendingSaves.length > 0) {
             syncBtn.disabled = true;
-            syncBtn.textContent = 'Saving...';
+            const labelSpan = syncBtn.querySelector('span');
+            if (labelSpan) labelSpan.textContent = 'Saving...';
             try {
                 await Promise.all(pendingSaves);
                 setCloudStatus('All pending changes saved to cloud.', 'success-message');
+                syncTodayObservationSnapshotQuietly();
             } catch (e) {
                 setCloudStatus('Error during cloud save.', 'error-message');
             } finally {
                 syncBtn.disabled = false;
-                syncBtn.textContent = 'Save to Cloud ☁️';
+                if (labelSpan) labelSpan.textContent = 'Save to Cloud';
             }
+        } else if (hasPendingObservationSync || pendingPassedByDate.size > 0) {
+            await flushObservationSnapshot();
+            setCloudStatus('Observation log synced to cloud.', 'success-message');
         } else {
             setCloudStatus('No unsaved changes.', 'info-message');
         }
@@ -1189,20 +2134,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         const parts = text.split(/\s*>\s*/);
         if (parts.length < 2) return null;
         const q = parts[0].trim();
-        const a = parts.slice(1).join(' > ').trim(); 
+        const a = parts.slice(1).join(' > ').trim();
         if (!q || !a) return null;
         return { question: q, answer: a };
     }
 
     function openModal(mode, text = '') {
         modalMode = mode;
-        modalTitle.textContent = mode === 'add' ? 'Add New GK ➕' : 'Edit GK ✏️';
+        modalTitle.textContent = mode === 'add' ? 'Add New GK' : 'Edit GK';
         modalInput.value = text;
         modalDeckSelectContainer.style.display = mode === 'add' ? 'block' : 'none';
         gkModal.style.display = 'flex';
         modalInput.focus();
-        
-        if(mode === 'edit') {
+
+        if (mode === 'edit') {
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             const theme = getThemeColors();
             ctx.fillStyle = theme.cardBg;
@@ -1218,13 +2163,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     btnModalCancel.addEventListener('click', () => {
         gkModal.style.display = 'none';
-        if(modalMode === 'edit') drawFlashcard();
+        if (modalMode === 'edit') drawFlashcard();
     });
 
     btnModalSave.addEventListener('click', () => {
         const parsedData = parseModalText(modalInput.value);
         if (!parsedData) {
-            alert("ভুল ফরম্যাট অথবা খালি ইনপুট! অবশ্যই 'Question > Answer' ফরম্যাটে দিন।");
+            showToast("Invalid format or empty input. Use 'Question > Answer' format.", 'error');
             return;
         }
 
@@ -1250,15 +2195,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
 
             combinedDueQueue.push(newCard);
+            chunkInitialCount++;
             globalTotalCards++;
             globalTotalDue++;
             updateBoard();
+            scheduleObservationSnapshotSync();
 
             if (combinedDueQueue.length === 1 && !currentItem) {
                 nextCard();
             }
-        } 
-        else if (modalMode === 'edit') {
+        } else if (modalMode === 'edit') {
             currentItem.question = parsedData.question;
             currentItem.answer = parsedData.answer;
             const savePromise = saveCardToCloud(currentItem, true);
@@ -1278,14 +2224,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         let addDays = 0;
         if (newLevel === 0) addDays = 0;
-        else if (newLevel === 1) addDays = 1;
-        else if (newLevel === 2) addDays = 2;
-        else if (newLevel === 3) addDays = 5;
-        else if (newLevel === 4) addDays = 9;
-        else if (newLevel === 5) addDays = 14;
-        else addDays = 20;
+        else if (newLevel === 1) addDays = userSettings.level_1_days;
+        else if (newLevel === 2) addDays = userSettings.level_2_days;
+        else if (newLevel === 3) addDays = userSettings.level_3_days;
+        else if (newLevel === 4) addDays = userSettings.level_4_days;
+        else if (newLevel === 5) addDays = userSettings.level_5_days;
+        else addDays = userSettings.level_6_days;
 
-        let nextDate = new Date();
+        const nextDate = new Date();
         nextDate.setDate(nextDate.getDate() + addDays);
         return { level: newLevel, next_review: getLocalDate(nextDate) };
     }
@@ -1293,41 +2239,43 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function handleFeedback(rating) {
         if (!currentItem) return;
 
-        hasUnsavedChanges = true; 
-        
+        hasUnsavedChanges = true;
+
         if (currentItem.pass_streak === undefined) currentItem.pass_streak = 0;
         if (currentItem.new_consecutive === undefined) currentItem.new_consecutive = 0;
 
-        let isPassed = (rating === 'pass');
-        let isFailed = (rating === 'fail');
+        const isPassed = (rating === 'pass');
+        const isFailed = (rating === 'fail');
 
-        const processedItem = combinedDueQueue.shift(); 
-        let isNewCard = (currentItem.level === 0 && currentItem.score === 0);
-        
-        const S = selectedWinningStreak || parseInt(streakThresholdInput.value) || 2;
+        const processedItem = combinedDueQueue.shift();
+        const isNewCard = (currentItem.level === 0 && currentItem.score === 0);
+
+        const S = userSettings.winning_streak || 2;
+        let dueReduced = false;
 
         if (isNewCard) {
             if (isPassed) {
-                currentItem.new_consecutive++; 
+                currentItem.new_consecutive++;
                 if (currentItem.new_consecutive >= S) {
-                    currentItem.score += 1; 
+                    currentItem.score += 1;
                     const srsResult = calculateSRS(currentItem.level, rating);
                     currentItem.level = srsResult.level;
                     currentItem.next_review = srsResult.next_review;
-                    currentItem.new_consecutive = 0; 
+                    currentItem.new_consecutive = 0;
                     globalTotalDue = Math.max(0, globalTotalDue - 1);
+                    dueReduced = true;
                 } else {
-                    const randS = Math.floor(Math.random() * S) + 1; 
+                    const randS = Math.floor(Math.random() * S) + 1;
                     const insertIndex = Math.min(7 + (2 * randS), combinedDueQueue.length);
                     combinedDueQueue.splice(insertIndex, 0, processedItem);
                 }
             } else if (isFailed) {
                 currentItem.new_consecutive = 0;
                 const srsResult = calculateSRS(currentItem.level, rating);
-                currentItem.level = srsResult.level; 
+                currentItem.level = srsResult.level;
                 currentItem.next_review = srsResult.next_review;
-                let minWait = 4 + S;
-                let maxWait = 6 + (2 * S);
+                const minWait = 4 + S;
+                const maxWait = 6 + (2 * S);
                 let insertIndex = Math.floor(Math.random() * (maxWait - minWait + 1)) + minWait;
                 insertIndex = Math.min(insertIndex, combinedDueQueue.length);
                 combinedDueQueue.splice(insertIndex, 0, processedItem);
@@ -1341,16 +2289,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             if (isPassed) {
                 if (currentItem.level === 0) {
-                    currentItem.pass_streak++; 
+                    currentItem.pass_streak++;
                     if (currentItem.pass_streak >= S) {
                         currentItem.score += points;
                         const srsResult = calculateSRS(currentItem.level, rating);
                         currentItem.level = srsResult.level;
                         currentItem.next_review = srsResult.next_review;
-                        currentItem.pass_streak = 0; 
+                        currentItem.pass_streak = 0;
                         globalTotalDue = Math.max(0, globalTotalDue - 1);
+                        dueReduced = true;
                     } else {
-                        const randS = Math.floor(Math.random() * S) + 1; 
+                        const randS = Math.floor(Math.random() * S) + 1;
                         const insertIndex = Math.min(7 + (2 * randS), combinedDueQueue.length);
                         combinedDueQueue.splice(insertIndex, 0, processedItem);
                     }
@@ -1359,8 +2308,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const srsResult = calculateSRS(currentItem.level, rating);
                     currentItem.level = srsResult.level;
                     currentItem.next_review = srsResult.next_review;
-                    currentItem.pass_streak = 0; 
+                    currentItem.pass_streak = 0;
                     globalTotalDue = Math.max(0, globalTotalDue - 1);
+                    dueReduced = true;
                 }
             } else if (isFailed) {
                 currentItem.score += points;
@@ -1368,8 +2318,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const srsResult = calculateSRS(currentItem.level, rating);
                 currentItem.level = srsResult.level;
                 currentItem.next_review = srsResult.next_review;
-                let minWait = 4 + S;
-                let maxWait = 6 + (2 * S);
+                const minWait = 4 + S;
+                const maxWait = 6 + (2 * S);
                 let insertIndex = Math.floor(Math.random() * (maxWait - minWait + 1)) + minWait;
                 insertIndex = Math.min(insertIndex, combinedDueQueue.length);
                 combinedDueQueue.splice(insertIndex, 0, processedItem);
@@ -1378,14 +2328,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         updateBoard();
         const changedCard = currentItem;
-        nextCard(); 
+        nextCard();
 
         const savePromise = saveCardToCloud(changedCard, true);
         pendingSaves.push(savePromise);
+        if (dueReduced) {
+            const todayStr = getLocalDate();
+            pendingPassedByDate.set(todayStr, (pendingPassedByDate.get(todayStr) || 0) + 1);
+            scheduleObservationSnapshotSync();
+        }
         try {
             await savePromise;
-        } catch(e) {
-            console.error("Save failed for card", e);
+        } catch (e) {
+            console.error('Save failed for card', e);
         } finally {
             pendingSaves = pendingSaves.filter(p => p !== savePromise);
         }
@@ -1393,7 +2348,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     deleteBtn.addEventListener('click', async () => {
         if (!currentItem) return;
-        const isConfirmed = confirm(`Are you sure you want to permanently delete this card?\n\n"${currentItem.question}"`);
+        const isConfirmed = await showConfirm(
+            'Delete Flashcard',
+            `Are you sure you want to permanently delete this card?\n\n"${currentItem.question}"`,
+            'Delete',
+            true
+        );
         if (isConfirmed) {
             const { error } = await supabase.from('user_flashcards').delete()
                 .eq('id', currentItem.id).eq('user_id', currentUser.id).eq('deck_key', currentItem.deck_key);
@@ -1407,6 +2367,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             updateBoard();
             nextCard();
             setCloudStatus('Card deleted from cloud.', 'success-message');
+            scheduleObservationSnapshotSync();
         }
     });
 
@@ -1421,11 +2382,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 drawFlashcard();
                 mainControls.style.display = globalTotalCards > 0 ? 'flex' : 'none';
                 feedbackBtns2.style.display = 'none';
-                showAnswerBtn.style.display = 'none'; 
-                deleteBtn.style.display = 'none'; 
-                
-                if(globalTotalCards > 0) {
-                    loadMoreBtn.style.display = 'inline-block';
+                showAnswerBtn.style.display = 'none';
+                deleteBtn.style.display = 'none';
+
+                if (globalTotalCards > 0) {
+                    loadMoreBtn.style.display = 'inline-flex';
                 }
                 return;
             }
@@ -1439,27 +2400,27 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             currentItem = combinedDueQueue.splice(nextIndex, 1)[0];
-            combinedDueQueue.unshift(currentItem); 
+            combinedDueQueue.unshift(currentItem);
 
             recentCardTracker.push(currentItem.id);
-            if (recentCardTracker.length > 10) recentCardTracker.shift(); 
-            
-            showAnswerBtn.style.display = 'inline-block';
-            deleteBtn.style.display = 'inline-block'; 
+            if (recentCardTracker.length > 10) recentCardTracker.shift();
+
+            showAnswerBtn.style.display = 'inline-flex';
+            deleteBtn.style.display = 'inline-flex';
             loadMoreBtn.style.display = 'none';
-            
+
             isAnswerVisible = false;
             drawFlashcard();
-            
+
             mainControls.style.display = 'flex';
             feedbackBtns2.style.display = 'none';
-        } catch(err) {
-            console.error("Display Error:", err);
+        } catch (err) {
+            console.error('Display Error:', err);
         }
     }
 
     showAnswerBtn.onclick = () => {
-        if(!currentItem) return;
+        if (!currentItem) return;
         isAnswerVisible = true;
         drawFlashcard();
         mainControls.style.display = 'none';
@@ -1472,9 +2433,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         let lineHeight = Math.round(fontSize * 1.48);
 
         while (fontSize >= minFontSize) {
-            context.font = `${fontWeight} ${fontSize}px 'Noto Sans Bengali', 'Poppins', sans-serif`;
+            context.font = `${fontWeight} ${fontSize}px 'Noto Sans Bengali', 'Inter', sans-serif`;
             lineHeight = Math.round(fontSize * 1.48);
-            const words = (text || "").toString().split(' ');
+            const words = (text || '').toString().split(' ');
             lines = [];
             let currentLine = '';
 
@@ -1494,7 +2455,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             fontSize -= 2;
         }
 
-        context.font = `${fontWeight} ${fontSize}px 'Noto Sans Bengali', 'Poppins', sans-serif`;
+        context.font = `${fontWeight} ${fontSize}px 'Noto Sans Bengali', 'Inter', sans-serif`;
         context.fillStyle = color;
         context.textAlign = 'center';
         context.textBaseline = 'middle';
@@ -1518,19 +2479,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (!currentItem) {
             ctx.fillStyle = theme.q;
-            ctx.font = `bold ${canvas.width > 500 ? '24px' : '20px'} 'Noto Sans Bengali', 'Poppins', sans-serif`;
-            ctx.textAlign = "center";
+            ctx.font = `bold ${canvas.width > 500 ? '24px' : '20px'} 'Noto Sans Bengali', 'Inter', sans-serif`;
+            ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(globalTotalCards === 0 ? "Setup Required!" : "Session chunk complete!", canvas.width / 2, canvas.height / 2);
+            ctx.fillText(globalTotalCards === 0 ? 'Setup Required!' : 'Session chunk complete!', canvas.width / 2, canvas.height / 2);
             return;
         }
 
         ctx.fillStyle = theme.hint;
-        ctx.font = "13px 'Noto Sans Bengali', 'Poppins', sans-serif";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "alphabetic";
+        ctx.font = "13px 'Noto Sans Bengali', 'Inter', sans-serif";
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
         const deckName = selectedDecks.find(d => d.id === currentItem.deck_key)?.name || 'Unknown Deck';
-        ctx.fillText(`Mode: Q ➔ A | Deck: ${deckName} | Streak: ${selectedWinningStreak}`, 20, 26);
+        ctx.fillText(`Mode: Q -> A | Deck: ${deckName} | Streak: ${userSettings.winning_streak}`, 20, 26);
 
         const qText = currentItem.question;
         const aText = currentItem.answer;
@@ -1541,13 +2502,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!isAnswerVisible) {
             const qBaseFont = isSquare ? 24 : 26;
             const qMaxH = canvas.height - 70;
-            wrapTextAutoFit(ctx, qText, canvas.width / 2, canvas.height / 2, maxTextW, qMaxH, qBaseFont, "600", theme.q, 16);
+            wrapTextAutoFit(ctx, qText, canvas.width / 2, canvas.height / 2, maxTextW, qMaxH, qBaseFont, '600', theme.q, 16);
         } else {
             const dividerY = isSquare ? Math.round(canvas.height * 0.42) : Math.round(canvas.height * 0.48);
             const qCenterY = (35 + dividerY) / 2;
             const qMaxH = dividerY - 45;
             const qBaseFont = isSquare ? 21 : 23;
-            wrapTextAutoFit(ctx, qText, canvas.width / 2, qCenterY, maxTextW, qMaxH, qBaseFont, "600", theme.q, 15);
+            wrapTextAutoFit(ctx, qText, canvas.width / 2, qCenterY, maxTextW, qMaxH, qBaseFont, '600', theme.q, 15);
 
             ctx.beginPath();
             ctx.moveTo(35, dividerY);
@@ -1559,44 +2520,56 @@ document.addEventListener('DOMContentLoaded', async () => {
             const aCenterY = (dividerY + canvas.height) / 2;
             const aMaxH = canvas.height - dividerY - 30;
             const aBaseFont = isSquare ? 23 : 22;
-            wrapTextAutoFit(ctx, aText, canvas.width / 2, aCenterY, maxTextW, aMaxH, aBaseFont, "500", theme.a, 14);
+            wrapTextAutoFit(ctx, aText, canvas.width / 2, aCenterY, maxTextW, aMaxH, aBaseFont, '500', theme.a, 14);
         }
     }
 
     function updateBoard() {
         document.getElementById('due-count').textContent = combinedDueQueue.length;
-        document.getElementById('total-due').textContent = globalTotalDue; 
-        document.getElementById('total-count').textContent = globalTotalCards; 
+        document.getElementById('total-due').textContent = globalTotalDue;
+        document.getElementById('total-count').textContent = globalTotalCards;
+
+        if (sessionProgressFill) {
+            if (chunkInitialCount > 0) {
+                const completed = Math.max(0, chunkInitialCount - combinedDueQueue.length);
+                const pct = Math.min(100, Math.round((completed / chunkInitialCount) * 100));
+                sessionProgressFill.style.width = `${pct}%`;
+            } else {
+                sessionProgressFill.style.width = combinedDueQueue.length === 0 && globalTotalCards > 0 ? '100%' : '0%';
+            }
+        }
     }
 
     function updateMessage(txt, type) {
-        if(messageArea) {
+        if (messageArea) {
             messageArea.textContent = txt;
             messageArea.className = type;
+            messageArea.style.display = txt ? 'block' : 'none';
         }
     }
 
     document.getElementById('export-btn').onclick = async () => {
         const btn = document.getElementById('export-btn');
+        const labelSpan = btn.querySelector('span');
         if (selectedDecks.length === 0) return;
         btn.disabled = true;
-        btn.textContent = 'Exporting...';
-        
+        if (labelSpan) labelSpan.textContent = 'Exporting...';
+
         try {
             for (const deck of selectedDecks) {
-                let deckCards = [];
-                let fetchLimit = 1000;
+                const deckCards = [];
+                const fetchLimit = 1000;
                 let fetchOffset = 0;
                 let hasMore = true;
-                
-                while(hasMore) {
+
+                while (hasMore) {
                     const { data: pageCards, error } = await supabase.from('user_flashcards')
                         .select('*')
                         .eq('user_id', currentUser.id)
                         .eq('deck_key', deck.id)
                         .order('id', { ascending: true })
                         .range(fetchOffset, fetchOffset + fetchLimit - 1);
-                        
+
                     if (error) throw error;
                     if (pageCards && pageCards.length > 0) {
                         deckCards.push(...pageCards);
@@ -1606,12 +2579,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                         hasMore = false;
                     }
                 }
-                
+
                 if (deckCards.length === 0) continue;
-                
-                const fileLines = deckCards.map(card => {
-                    return `${card.question} > ${card.answer} > ${card.level} > ${card.score} > ${card.next_review} > ${card.pass_streak || 0} > ${card.new_consecutive || 0}`;
-                });
+
+                const fileLines = deckCards.map(card =>
+                    `${card.question} > ${card.answer} > ${card.level} > ${card.score} > ${card.next_review} > ${card.pass_streak || 0} > ${card.new_consecutive || 0}`
+                );
                 const content = fileLines.join('\n');
                 const blob = new Blob([content], { type: 'text/plain;charset=utf-8;' });
                 const a = document.createElement('a');
@@ -1620,39 +2593,107 @@ document.addEventListener('DOMContentLoaded', async () => {
                 a.click();
                 URL.revokeObjectURL(a.href);
             }
-            alert(`Backups downloaded successfully.`);
+            showToast('Backups downloaded successfully.', 'success');
         } catch (err) {
-            alert(`Export failed: ${err.message}`);
+            showToast(`Export failed: ${err.message}`, 'error');
         } finally {
             btn.disabled = false;
-            btn.textContent = 'Download Backup 💾';
+            if (labelSpan) labelSpan.textContent = 'Download Backup';
         }
     };
+
+    function openExportScoreModal() {
+        if (!currentUser) return;
+        exportScoreStatus.textContent = '';
+        exportScoreDeckList.innerHTML = '';
+
+        const homeCheckedIds = new Set(
+            Array.from(deckListContainer.querySelectorAll('input[type="checkbox"]:checked')).map(c => c.value)
+        );
+
+        if (availableDecks.length === 0) {
+            exportScoreDeckList.innerHTML = '<p style="margin:0; font-size:0.86rem; color:var(--text-secondary);">No databases available.</p>';
+        } else {
+            availableDecks.forEach(deck => {
+                const label = document.createElement('label');
+                label.style.display = 'flex';
+                label.style.alignItems = 'center';
+                label.style.gap = '8px';
+                label.style.cursor = 'pointer';
+                label.style.fontSize = '0.9rem';
+                label.style.color = 'var(--text-primary)';
+
+                const chk = document.createElement('input');
+                chk.type = 'checkbox';
+                chk.className = 'deck-checkbox';
+                chk.value = deck.id;
+                chk.dataset.name = deck.name;
+                chk.dataset.file = deck.file;
+                if (homeCheckedIds.has(deck.id)) {
+                    chk.checked = true;
+                }
+
+                const textSpan = document.createElement('span');
+                textSpan.textContent = deck.name;
+
+                label.appendChild(chk);
+                label.appendChild(textSpan);
+                exportScoreDeckList.appendChild(label);
+            });
+        }
+
+        exportScoreModal.style.display = 'flex';
+    }
+
+    function closeExportScoreModal() {
+        exportScoreModal.style.display = 'none';
+    }
+
+    menuExportScoreBtn.addEventListener('click', () => {
+        closeCornerMenu();
+        openExportScoreModal();
+    });
+    btnExportScoreCancel.addEventListener('click', closeExportScoreModal);
+    btnExportScoreClose.addEventListener('click', closeExportScoreModal);
 
     const exportLowScoreBtn = document.getElementById('export-low-score-btn');
     if (exportLowScoreBtn) {
         exportLowScoreBtn.addEventListener('click', async () => {
-            if (selectedDecks.length === 0) {
-                alert("আগে Database (.txt) আপলোড/সিলেক্ট করুন!");
+            const checkboxes = exportScoreDeckList.querySelectorAll('input[type="checkbox"]:checked');
+            const targetDecks = Array.from(checkboxes).map(chk => ({
+                id: chk.value,
+                name: chk.dataset.name,
+                file: chk.dataset.file
+            }));
+
+            if (targetDecks.length === 0) {
+                exportScoreStatus.textContent = 'Please select at least one database first.';
+                exportScoreStatus.style.color = 'var(--btn-fail-bg)';
                 return;
             }
-            const value = Number(document.getElementById("export-max-score").value);
+            const value = Number(document.getElementById('export-max-score').value);
             if (Number.isNaN(value)) {
-                alert("Invalid Score");
+                exportScoreStatus.textContent = 'Invalid Score';
+                exportScoreStatus.style.color = 'var(--btn-fail-bg)';
                 return;
             }
-            
+
             exportLowScoreBtn.disabled = true;
+            exportScoreStatus.textContent = 'Exporting...';
+            exportScoreStatus.style.color = 'var(--msg-info-text)';
             let foundAny = false;
-            
+
             try {
-                for (const deck of selectedDecks) {
-                    let targetCards = [];
-                    let fetchLimit = 1000;
+                for (const deck of targetDecks) {
+                    const matchedDeck = availableDecks.find(d => d.id === deck.id) || deck;
+                    await importDeckForUserIfNeeded(matchedDeck);
+
+                    const targetCards = [];
+                    const fetchLimit = 1000;
                     let fetchOffset = 0;
                     let hasMore = true;
-                    
-                    while(hasMore) {
+
+                    while (hasMore) {
                         const { data: pageCards, error } = await supabase.from('user_flashcards')
                             .select('question,answer')
                             .eq('user_id', currentUser.id)
@@ -1660,7 +2701,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             .lt('score', value)
                             .order('id', { ascending: true })
                             .range(fetchOffset, fetchOffset + fetchLimit - 1);
-                            
+
                         if (error) throw error;
                         if (pageCards && pageCards.length > 0) {
                             targetCards.push(...pageCards);
@@ -1670,9 +2711,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                             hasMore = false;
                         }
                     }
-                    
+
                     if (targetCards.length === 0) continue;
-                    
+
                     foundAny = true;
                     const fileLines = targetCards.map(card => `${card.question} > ${card.answer}`);
                     const content = fileLines.join('\n');
@@ -1684,10 +2725,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                     URL.revokeObjectURL(a.href);
                 }
                 if (!foundAny) {
-                    alert(`আপনার ডাটাবেসে ${value} এর নিচে স্কোর থাকা কোনো কার্ড নেই।`);
+                    exportScoreStatus.textContent = `No cards found with score below ${value} in the selected databases.`;
+                    exportScoreStatus.style.color = 'var(--text-secondary)';
+                } else {
+                    closeExportScoreModal();
+                    showToast('Low-score cards exported successfully.', 'success');
                 }
             } catch (err) {
-                alert(`Export failed: ${err.message}`);
+                exportScoreStatus.textContent = `Export failed: ${err.message}`;
+                exportScoreStatus.style.color = 'var(--btn-fail-bg)';
             } finally {
                 exportLowScoreBtn.disabled = false;
             }
@@ -1695,16 +2741,56 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            closeCornerMenu();
+            if (confirmModal.style.display === 'flex') {
+                btnConfirmCancel.click();
+                return;
+            }
+            if (renameModal.style.display === 'flex') {
+                btnRenameCancel.click();
+                return;
+            }
+            if (bulkEditModal.style.display === 'flex') {
+                btnBulkCancel.click();
+                return;
+            }
+            if (gkModal.style.display === 'flex') {
+                btnModalCancel.click();
+                return;
+            }
+            if (personalDbModal.style.display === 'flex') {
+                closePersonalDbModal();
+                return;
+            }
+            if (manageDecksModal.style.display === 'flex') {
+                closeManageDecksModal();
+                return;
+            }
+            if (settingsModal.style.display === 'flex') {
+                closeSettingsModal();
+                return;
+            }
+            if (observationModal.style.display === 'flex') {
+                closeObservationModal();
+                return;
+            }
+            if (exportScoreModal.style.display === 'flex') {
+                closeExportScoreModal();
+                return;
+            }
+            return;
+        }
+
         if (playerPage.style.display !== 'block') return;
-        if (gkModal.style.display === 'flex' || renameModal.style.display === 'flex' || streakModal.style.display === 'flex' || bulkEditModal.style.display === 'flex') return;
+        if (isAnyModalOpen()) return;
         if (event.repeat) return;
 
         if (event.code === 'AltRight') {
             event.preventDefault();
             if (currentItem && !isAnswerVisible) {
                 showAnswerBtn.click();
-            } 
-            else if (currentItem && isAnswerVisible) {
+            } else if (currentItem && isAnswerVisible) {
                 const failBtn = document.getElementById('btn-fail');
                 if (failBtn.offsetParent !== null) failBtn.click();
             }
@@ -1715,8 +2801,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             event.preventDefault();
             if (!currentItem || (currentItem && !isAnswerVisible)) {
                 document.getElementById('sync-btn').click();
-            } 
-            else if (currentItem && isAnswerVisible) {
+            } else if (currentItem && isAnswerVisible) {
                 const passBtn = document.getElementById('btn-pass');
                 if (passBtn.offsetParent !== null) passBtn.click();
             }
