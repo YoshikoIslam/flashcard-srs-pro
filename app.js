@@ -815,7 +815,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 const overallMean = computedLogs.reduce((acc, item) => acc + item.complete, 0) / computedLogs.length;
 
-                computedLogs.forEach((row, idx) => {
+                const visibleStartIdx = Math.max(0, computedLogs.length - 5);
+                for (let idx = visibleStartIdx; idx < computedLogs.length; idx++) {
+                    const row = computedLogs[idx];
                     const tr = document.createElement('tr');
                     if (row.log_date === todayStr) {
                         tr.className = 'today-row';
@@ -867,7 +869,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                     tr.append(tdMain, tdDue, tdComplete, tdGrowth, tdStaticDev, tdPassed, tdDate);
                     obsDailyProgressBody.appendChild(tr);
-                });
+                }
             }
         } catch (err) {
             obsStatus.textContent = `Failed to load data observation: ${err.message}`;
@@ -1155,11 +1157,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             const card = document.createElement('div');
             card.className = 'deck-card' + (isChecked ? ' selected' : '');
 
-            const topDiv = document.createElement('div');
-            topDiv.className = 'deck-card-top';
-
-            const titleWrap = document.createElement('div');
-            titleWrap.className = 'deck-card-title-wrap';
+            const leftWrap = document.createElement('div');
+            leftWrap.className = 'deck-card-left';
 
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
@@ -1170,65 +1169,40 @@ document.addEventListener('DOMContentLoaded', async () => {
             checkbox.dataset.file = deck.file;
             checkbox.checked = isChecked;
 
+            const titleInline = document.createElement('div');
+            titleInline.className = 'deck-title-inline';
+
             const titleSpan = document.createElement('span');
             titleSpan.className = 'deck-card-title';
             titleSpan.textContent = deck.name;
+            titleInline.appendChild(titleSpan);
 
-            titleWrap.appendChild(checkbox);
-            titleWrap.appendChild(titleSpan);
-            topDiv.appendChild(titleWrap);
-
-            // Badges (Due Today + Total Cards)
-            const badgesDiv = document.createElement('div');
-            badgesDiv.className = 'deck-badges';
-
+            // Inline status badge (Due Today / Caught up / 0 cards / Built-in)
             const stat = deckStatsMap.get(deck.id);
+            const statusBadge = document.createElement('span');
             if (stat) {
-                const dueBadge = document.createElement('span');
                 if (stat.due > 0) {
-                    dueBadge.className = 'deck-badge badge-due';
-                    dueBadge.textContent = `${stat.due} due`;
+                    statusBadge.className = 'deck-badge badge-due';
+                    statusBadge.textContent = `${stat.due} due`;
                 } else if (stat.total > 0) {
-                    dueBadge.className = 'deck-badge badge-done';
-                    dueBadge.textContent = 'Caught up';
+                    statusBadge.className = 'deck-badge badge-done';
+                    statusBadge.textContent = 'Caught up';
                 } else {
-                    dueBadge.className = 'deck-badge badge-neutral';
-                    dueBadge.textContent = '0 cards';
+                    statusBadge.className = 'deck-badge badge-neutral';
+                    statusBadge.textContent = '0 cards';
                 }
-                badgesDiv.appendChild(dueBadge);
-
-                const totalBadge = document.createElement('span');
-                totalBadge.className = 'deck-badge badge-neutral';
-                totalBadge.textContent = `${stat.total} total`;
-                badgesDiv.appendChild(totalBadge);
             } else {
-                const builtInBadge = document.createElement('span');
-                builtInBadge.className = 'deck-badge badge-neutral';
-                builtInBadge.textContent = 'Built-in';
-                badgesDiv.appendChild(builtInBadge);
+                statusBadge.className = 'deck-badge badge-neutral';
+                statusBadge.textContent = 'Built-in';
             }
+            titleInline.appendChild(statusBadge);
 
-            // Hard Limit Control
-            const limitControl = document.createElement('div');
-            limitControl.className = 'deck-limit-control';
+            leftWrap.appendChild(checkbox);
+            leftWrap.appendChild(titleInline);
 
+            // Compact Hard Limit Input (Right Side)
             const savedLimit = localStorage.getItem(`sfp_limit_${deck.id}`);
             const initialLimit = savedLimit ? (parseInt(savedLimit, 10) || 5) : 5;
-
-            const limitMeta = document.createElement('div');
-            limitMeta.className = 'deck-limit-meta';
-
-            const limitLabel = document.createElement('label');
-            limitLabel.className = 'deck-limit-label';
-            limitLabel.htmlFor = `limit-${deck.id}`;
-            limitLabel.textContent = 'Hard Limit';
-
-            const limitHint = document.createElement('span');
-            limitHint.className = 'deck-limit-hint';
-            limitHint.textContent = `~${initialLimit * 3} cards/chunk`;
-
-            limitMeta.appendChild(limitLabel);
-            limitMeta.appendChild(limitHint);
 
             const limitInput = document.createElement('input');
             limitInput.type = 'number';
@@ -1238,14 +1212,21 @@ document.addEventListener('DOMContentLoaded', async () => {
             limitInput.min = '5';
             limitInput.max = '200';
 
-            limitControl.addEventListener('click', (e) => {
+            function updateLimitTooltip(limitVal) {
+                const hintText = `Hard Limit (~${limitVal * 3} cards/chunk)`;
+                limitInput.title = hintText;
+                limitInput.setAttribute('aria-label', hintText);
+            }
+            updateLimitTooltip(initialLimit);
+
+            limitInput.addEventListener('click', (e) => {
                 e.stopPropagation();
             });
 
             limitInput.addEventListener('input', () => {
                 const raw = parseInt(limitInput.value, 10);
                 const previewVal = (!Number.isNaN(raw) && raw >= 5) ? raw : 5;
-                limitHint.textContent = `~${previewVal * 3} cards/chunk`;
+                updateLimitTooltip(previewVal);
                 updateStartButton();
             });
 
@@ -1254,17 +1235,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (Number.isNaN(val) || val < 5) val = 5;
                 if (val > 200) val = 200;
                 e.target.value = val;
-                limitHint.textContent = `~${val * 3} cards/chunk`;
+                updateLimitTooltip(val);
                 localStorage.setItem(`sfp_limit_${deck.id}`, val);
                 updateStartButton();
             });
 
-            limitControl.appendChild(limitMeta);
-            limitControl.appendChild(limitInput);
-
             // Whole-card click to toggle selection
             card.addEventListener('click', (e) => {
-                if (e.target.closest('.deck-limit-control')) return;
+                if (e.target === limitInput || e.target.closest('.deck-limit-input')) return;
                 if (e.target !== checkbox) {
                     checkbox.checked = !checkbox.checked;
                 }
@@ -1277,9 +1255,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 updateStartButton();
             });
 
-            card.appendChild(topDiv);
-            card.appendChild(badgesDiv);
-            card.appendChild(limitControl);
+            card.appendChild(leftWrap);
+            card.appendChild(limitInput);
             return card;
         }
 
