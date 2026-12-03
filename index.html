@@ -696,22 +696,6 @@
             border-color: var(--btn-danger-soft-border);
         }
 
-        .kbd-hint {
-            font-size: 0.72rem;
-            font-weight: 600;
-            padding: 2px 6px;
-            border-radius: 5px;
-            background-color: var(--kbd-bg);
-            border: 1px solid var(--kbd-border);
-            letter-spacing: 0.02em;
-        }
-        .btn-outline .kbd-hint,
-        .btn-secondary .kbd-hint {
-            background-color: var(--kbd-outline-bg);
-            border-color: var(--kbd-outline-border);
-            color: var(--kbd-outline-text);
-        }
-
         #start-learning-btn {
             width: 100%;
         }
@@ -743,40 +727,60 @@
         #message-area { margin-top: 14px; text-align: center; }
 
         /* Player Page */
+        body.player-active {
+            padding: 8px 14px;
+        }
+        body.player-active .container {
+            padding: 14px 24px;
+        }
         .header-bar {
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 10px;
             width: 100%;
-            margin-bottom: 14px;
+            margin-bottom: 8px;
+        }
+        #cloud-sync-status {
+            flex: 1;
+            min-width: 0;
+            margin: 0;
+            padding: 5px 10px;
+            font-size: 0.8rem;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
         .status-board {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
             gap: 10px;
-            margin-top: 10px;
-            margin-bottom: 12px;
-        }
-        .stat-tile {
+            padding: 7px 14px;
             background-color: var(--status-bg);
             border: 1px solid var(--border-subtle);
-            border-radius: 10px;
-            padding: 10px 12px;
+            border-radius: 9px;
+            margin-top: 0;
+            margin-bottom: 8px;
+        }
+        .stat-tile {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
             text-align: center;
         }
         .stat-label {
-            font-size: 0.78rem;
+            font-size: 0.84rem;
             font-weight: 600;
             color: var(--text-secondary);
-            display: block;
         }
         .stat-value {
-            font-size: 1.2rem;
+            font-size: 0.94rem;
             font-weight: 700;
             color: var(--stat-highlight);
-            display: block;
-            margin-top: 2px;
+            font-variant-numeric: tabular-nums;
         }
         .mobile-label { display: none; }
         .desktop-label { display: inline; }
@@ -784,10 +788,10 @@
         .progress-track {
             width: 100%;
             max-width: 700px;
-            height: 6px;
+            height: 5px;
             background-color: var(--surface-muted);
             border-radius: 999px;
-            margin: 0 auto 14px;
+            margin: 0 auto 10px;
             overflow: hidden;
         }
         .progress-fill {
@@ -802,7 +806,7 @@
             background-color: var(--card-bg);
             border: 1px solid var(--border-color);
             border-radius: 14px;
-            margin-bottom: 16px;
+            margin-bottom: 10px;
             box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
             display: block;
             margin-left: auto;
@@ -819,8 +823,13 @@
             justify-content: center;
             align-items: center;
             width: 100%;
-            margin: 10px 0;
-            gap: 10px;
+            margin: 6px 0 0;
+            gap: 8px;
+        }
+        .controls .btn {
+            min-height: 38px;
+            padding: 7px 14px;
+            font-size: 0.88rem;
         }
 
         .feedback-btns {
@@ -828,25 +837,30 @@
             flex-direction: column;
             align-items: center;
             width: 100%;
-            gap: 10px;
-            margin: 10px 0;
+            gap: 6px;
+            margin: 6px 0 0;
         }
         .feedback-primary-row {
             display: flex;
             width: 100%;
             max-width: 600px;
-            gap: 12px;
+            gap: 10px;
             justify-content: center;
         }
         .feedback-primary-row button {
             flex: 1;
-            min-height: 48px;
-            font-size: 1.02rem;
+            min-height: 44px;
+            font-size: 0.98rem;
         }
         .feedback-secondary-row {
             display: flex;
             width: 100%;
             justify-content: center;
+        }
+        .feedback-secondary-row button {
+            min-height: 32px;
+            padding: 4px 16px;
+            font-size: 0.82rem;
         }
 
         #load-more-btn { display: none; }
@@ -1019,24 +1033,30 @@
         }
         @media (max-width: 600px) {
             body { padding: 12px 10px 24px; }
+            body.player-active { padding: 6px 8px; }
             .auth-card { padding: 22px 18px; }
             .container { padding: 14px; border-radius: 12px; }
+            body.player-active .container { padding: 10px 10px; }
             .brand-title { font-size: 1.15rem; }
+            .header-bar { flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+            #cloud-sync-status { order: 3; flex: 1 0 100%; padding: 4px 8px; font-size: 0.75rem; }
             .desktop-label { display: none; }
             .mobile-label { display: inline; }
-            .stat-tile { padding: 8px 6px; }
-            .stat-value { font-size: 1.05rem; }
-            #flashcard-canvas { max-width: 480px; aspect-ratio: 1 / 1; }
-            .controls button { min-width: 46%; flex: 1; }
-            #show-answer-btn { width: 100%; min-width: 100%; min-height: 48px; }
-            .feedback-primary-row button { min-height: 50px; }
+            .status-board { padding: 6px 8px; gap: 6px; margin-bottom: 6px; }
+            .stat-label { font-size: 0.78rem; }
+            .stat-value { font-size: 0.86rem; }
+            .progress-track { margin-bottom: 8px; }
+            #flashcard-canvas { max-width: 480px; aspect-ratio: 1 / 1; margin-bottom: 8px; }
+            .controls { gap: 6px; }
+            .controls .btn:not(#show-answer-btn) { flex: 1 1 30%; min-width: 0; min-height: 36px; padding: 6px 6px; font-size: 0.8rem; }
+            #show-answer-btn { width: 100%; min-width: 100%; min-height: 42px; }
+            .feedback-primary-row button { min-height: 44px; }
             .settings-grid { grid-template-columns: 1fr; }
             .deck-grid { grid-template-columns: 1fr; }
             .sticky-start-bar { flex-direction: column; align-items: stretch; text-align: center; gap: 10px; padding: 12px 14px; }
             .sticky-summary { text-align: center; }
             .sticky-start-bar #start-learning-btn { width: 100%; }
             .manage-deck-actions { grid-template-columns: 1fr; }
-            .kbd-hint { display: none; }
         }
     </style>
     <script>
@@ -1177,25 +1197,24 @@
 
             <div class="header-bar">
                 <button id="back-btn" class="btn btn-outline btn-sm" type="button">Back to Settings</button>
+                <div id="cloud-sync-status" class="info-message">Cloud sync is ready.</div>
                 <div class="header-actions">
                     <button id="theme-toggle-btn" class="btn btn-outline btn-sm" type="button" title="Toggle Dark/Light Mode" aria-label="Toggle Theme">Dark Mode</button>
                     <button id="delete-btn" class="btn btn-danger-soft btn-sm" type="button" style="display: none;" title="Permanently delete this card">Delete</button>
                 </div>
             </div>
 
-            <div id="cloud-sync-status" class="info-message" style="margin:0 0 10px;">Cloud sync is ready.</div>
-
             <div class="status-board">
                 <div class="stat-tile">
-                    <span class="stat-label"><span class="desktop-label">Session Queue</span><span class="mobile-label">Queue</span></span>
+                    <span class="stat-label"><span class="desktop-label">Session Queue:</span><span class="mobile-label">Queue:</span></span>
                     <span class="stat-value" id="due-count">0</span>
                 </div>
                 <div class="stat-tile">
-                    <span class="stat-label"><span class="desktop-label">Total Due Today</span><span class="mobile-label">Due Today</span></span>
+                    <span class="stat-label"><span class="desktop-label">Due Today:</span><span class="mobile-label">Due:</span></span>
                     <span class="stat-value" id="total-due">0</span>
                 </div>
                 <div class="stat-tile">
-                    <span class="stat-label"><span class="desktop-label">Total DB</span><span class="mobile-label">Total DB</span></span>
+                    <span class="stat-label"><span class="desktop-label">Total DB:</span><span class="mobile-label">Total:</span></span>
                     <span class="stat-value" id="total-count">0</span>
                 </div>
             </div>
@@ -1209,14 +1228,12 @@
             <div class="controls" id="main-controls" style="display: none;">
                 <button id="show-answer-btn" class="btn btn-primary" type="button">
                     <span>Show Answer</span>
-                    <span class="kbd-hint">R-Alt</span>
                 </button>
                 <button id="add-gk-btn" class="btn btn-secondary" type="button">
                     <span>Add GK</span>
                 </button>
                 <button id="sync-btn" class="btn btn-outline" type="button">
                     <span>Save to Cloud</span>
-                    <span class="kbd-hint">R-Ctrl</span>
                 </button>
                 <button id="export-btn" class="btn btn-outline" type="button">
                     <span>Download Backup</span>
@@ -1230,11 +1247,9 @@
                 <div class="feedback-primary-row">
                     <button id="btn-fail" class="btn btn-danger" type="button">
                         <span>Fail</span>
-                        <span class="kbd-hint">R-Alt</span>
                     </button>
                     <button id="btn-pass" class="btn btn-success" type="button">
                         <span>Pass</span>
-                        <span class="kbd-hint">R-Ctrl</span>
                     </button>
                 </div>
                 <div class="feedback-secondary-row">

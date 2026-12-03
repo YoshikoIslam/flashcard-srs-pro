@@ -61,10 +61,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     let bulkEditingDeck = null;
     let bulkOriginalCards = [];
     let deckStatsMap = new Map();
-    const pendingPassedByDate = new Map();
+    let observationState = null;
     let observationSyncChain = Promise.resolve();
-    let observationSyncTimer = null;
-    let hasPendingObservationSync = false;
     let userSettings = { ...DEFAULT_USER_SETTINGS };
 
     // Auth & Shell Elements
@@ -340,13 +338,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         globalTotalDue = 0;
         chunkInitialCount = 0;
         hasUnsavedChanges = false;
-        pendingPassedByDate.clear();
-        if (observationSyncTimer) {
-            clearTimeout(observationSyncTimer);
-            observationSyncTimer = null;
-        }
-        hasPendingObservationSync = false;
+        observationState = null;
         userSettings = { ...DEFAULT_USER_SETTINGS };
+        document.body.classList.remove('player-active');
         playerPage.style.display = 'none';
         setupPage.style.display = 'block';
         updateMessage('', '');
@@ -590,151 +584,146 @@ document.addEventListener('DOMContentLoaded', async () => {
         return run;
     }
 
-    async function computeObservationSnapshotAndDecks() {
-        return enqueueObservationWork(async () => {
-            if (!currentUser) {
-                return { deckSummaries: [], totalMain: 0, totalDue: 0, todayStr: getLocalDate() };
-            }
+    async function computeObservationSnapshotCore() {
+        if (!currentUser) {
+            return { deckSummaries: [], totalMain: 0, totalDue: 0, passedCount: 0, todayStr: getLocalDate() };
+        }
 
-            const { data: userDecks, error: deckErr } = await supabase
-                .from('user_decks')
-                .select('deck_key, deck_name')
-                .eq('user_id', currentUser.id)
-                .order('deck_name', { ascending: true });
+        const { data: userDecks, error: deckErr } = await supabase
+            .from('user_decks')
+            .select('deck_key, deck_name')
+            .eq('user_id', currentUser.id)
+            .order('deck_name', { ascending: true });
 
-            if (deckErr) throw deckErr;
+        if (deckErr) throw deckErr;
 
-            const allCards = await fetchAllUserFlashcardsPaginated('deck_key,level,score,next_review');
-            const todayStr = getLocalDate();
+        const allCards = await fetchAllUserFlashcardsPaginated('deck_key,level,score,next_review');
+        const todayStr = getLocalDate();
 
-            const summaryMap = new Map();
-            (userDecks || []).forEach(d => {
-                summaryMap.set(d.deck_key, {
-                    deck_key: d.deck_key,
-                    deck_name: d.deck_name,
+        const summaryMap = new Map();
+        (userDecks || []).forEach(d => {
+            summaryMap.set(d.deck_key, {
+                deck_key: d.deck_key,
+                deck_name: d.deck_name,
+                total: 0,
+                dueNew: 0,
+                dueOld: 0
+            });
+        });
+
+        let totalMain = 0;
+        let totalDue = 0;
+
+        allCards.forEach(card => {
+            if (!summaryMap.has(card.deck_key)) {
+                summaryMap.set(card.deck_key, {
+                    deck_key: card.deck_key,
+                    deck_name: card.deck_key,
                     total: 0,
                     dueNew: 0,
                     dueOld: 0
                 });
-            });
+            }
+            const stat = summaryMap.get(card.deck_key);
+            stat.total += 1;
+            totalMain += 1;
 
-            let totalMain = 0;
-            let totalDue = 0;
-
-            allCards.forEach(card => {
-                if (!summaryMap.has(card.deck_key)) {
-                    summaryMap.set(card.deck_key, {
-                        deck_key: card.deck_key,
-                        deck_name: card.deck_key,
-                        total: 0,
-                        dueNew: 0,
-                        dueOld: 0
-                    });
+            if ((card.next_review || todayStr) <= todayStr) {
+                totalDue += 1;
+                if (Number(card.level) === 0 && Number(card.score) === 0) {
+                    stat.dueNew += 1;
+                } else {
+                    stat.dueOld += 1;
                 }
-                const stat = summaryMap.get(card.deck_key);
-                stat.total += 1;
-                totalMain += 1;
+            }
+        });
 
-                if ((card.next_review || todayStr) <= todayStr) {
-                    totalDue += 1;
-                    if (Number(card.level) === 0 && Number(card.score) === 0) {
-                        stat.dueNew += 1;
-                    } else {
-                        stat.dueOld += 1;
-                    }
+        const { data: existingLog, error: existingErr } = await supabase
+            .from('daily_observation_logs')
+            .select('passed_count')
+            .eq('user_id', currentUser.id)
+            .eq('log_date', todayStr)
+            .maybeSingle();
+
+        if (existingErr) throw existingErr;
+
+        const passedCount = Number(existingLog?.passed_count) || 0;
+
+        const { error: upsertErr } = await supabase
+            .from('daily_observation_logs')
+            .upsert({
+                user_id: currentUser.id,
+                log_date: todayStr,
+                main_count: totalMain,
+                due_count: totalDue,
+                passed_count: passedCount,
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'user_id,log_date' });
+
+        if (upsertErr) throw upsertErr;
+
+        observationState = {
+            date: todayStr,
+            mainCount: totalMain,
+            dueCount: totalDue,
+            passedCount
+        };
+
+        return {
+            deckSummaries: Array.from(summaryMap.values()),
+            totalMain,
+            totalDue,
+            passedCount,
+            todayStr
+        };
+    }
+
+    async function computeObservationSnapshotAndDecks() {
+        return enqueueObservationWork(() => computeObservationSnapshotCore());
+    }
+
+    async function pushObservationRowDirect(passedDeltaOnRollover = 0) {
+        return enqueueObservationWork(async () => {
+            if (!currentUser) return;
+            const todayStr = getLocalDate();
+
+            if (!observationState || observationState.date !== todayStr) {
+                if (pendingSaves.length > 0) {
+                    await Promise.allSettled(pendingSaves);
                 }
-            });
+                await computeObservationSnapshotCore();
+                if (passedDeltaOnRollover > 0 && observationState && observationState.date === todayStr) {
+                    observationState.passedCount += passedDeltaOnRollover;
+                } else {
+                    return;
+                }
+            }
 
-            const delta = pendingPassedByDate.get(todayStr) || 0;
-            const { data: existingLog, error: existingErr } = await supabase
-                .from('daily_observation_logs')
-                .select('passed_count')
-                .eq('user_id', currentUser.id)
-                .eq('log_date', todayStr)
-                .maybeSingle();
-
-            if (existingErr) throw existingErr;
-
-            const basePassed = Number(existingLog?.passed_count) || 0;
-            const nextPassedCount = basePassed + delta;
-
-            const { error: upsertErr } = await supabase
+            const { error } = await supabase
                 .from('daily_observation_logs')
                 .upsert({
                     user_id: currentUser.id,
-                    log_date: todayStr,
-                    main_count: totalMain,
-                    due_count: totalDue,
-                    passed_count: nextPassedCount,
+                    log_date: observationState.date,
+                    main_count: observationState.mainCount,
+                    due_count: observationState.dueCount,
+                    passed_count: observationState.passedCount,
                     updated_at: new Date().toISOString()
                 }, { onConflict: 'user_id,log_date' });
 
-            if (upsertErr) throw upsertErr;
-
-            if (delta > 0) {
-                const currentDelta = pendingPassedByDate.get(todayStr) || 0;
-                const remaining = Math.max(0, currentDelta - delta);
-                if (remaining === 0) pendingPassedByDate.delete(todayStr);
-                else pendingPassedByDate.set(todayStr, remaining);
-            }
-
-            return {
-                deckSummaries: Array.from(summaryMap.values()),
-                totalMain,
-                totalDue,
-                todayStr
-            };
+            if (error) throw error;
+        }).catch(err => {
+            console.warn('Direct observation upsert skipped:', err.message);
         });
     }
 
     async function syncTodayObservationSnapshotQuietly() {
         if (!currentUser) return;
-        if (observationSyncTimer) {
-            clearTimeout(observationSyncTimer);
-            observationSyncTimer = null;
-        }
-        hasPendingObservationSync = false;
         try {
             await computeObservationSnapshotAndDecks();
         } catch (err) {
             console.warn('Background observation snapshot sync skipped:', err.message);
         }
     }
-
-    async function flushObservationSnapshot() {
-        if (observationSyncTimer) {
-            clearTimeout(observationSyncTimer);
-            observationSyncTimer = null;
-        }
-        if (!currentUser || (!hasPendingObservationSync && pendingPassedByDate.size === 0)) return;
-        hasPendingObservationSync = false;
-        try {
-            if (pendingSaves.length > 0) {
-                await Promise.allSettled(pendingSaves);
-            }
-            await syncTodayObservationSnapshotQuietly();
-        } catch (err) {
-            console.warn('Observation flush skipped:', err.message);
-        }
-    }
-
-    function scheduleObservationSnapshotSync() {
-        if (!currentUser) return;
-        hasPendingObservationSync = true;
-        if (observationSyncTimer) {
-            clearTimeout(observationSyncTimer);
-        }
-        observationSyncTimer = setTimeout(() => {
-            observationSyncTimer = null;
-            flushObservationSnapshot();
-        }, 3000);
-    }
-
-    document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden' && (hasPendingObservationSync || pendingPassedByDate.size > 0)) {
-            flushObservationSnapshot();
-        }
-    });
 
     async function loadDataObservation() {
         if (!currentUser) return;
@@ -1084,7 +1073,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             showToast('Database deleted successfully.', 'success');
             await fetchUserDecks();
             populateManageDeckSelect();
-            scheduleObservationSnapshotSync();
+            syncTodayObservationSnapshotQuietly();
         } catch (err) {
             showToast(`Failed to delete database: ${err.message}`, 'error');
         }
@@ -1481,7 +1470,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             bulkOriginalCards = [];
             showToast(`Saved successfully. Total cards: ${finalRows.length}`, 'success');
             await fetchUserDecks();
-            scheduleObservationSnapshotSync();
+            syncTodayObservationSnapshotQuietly();
         } catch (err) {
             bulkEditStatus.textContent = `Save failed: ${err.message}`;
             bulkEditStatus.style.color = 'var(--btn-fail-bg)';
@@ -1634,7 +1623,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             showToast(`"${dbName}" created with ${parsed.length} cards.`, 'success');
 
             await fetchUserDecks();
-            scheduleObservationSnapshotSync();
+            syncTodayObservationSnapshotQuietly();
         } catch (err) {
             createDbFeedback.textContent = err.message;
             createDbFeedback.style.color = 'var(--btn-fail-bg)';
@@ -1761,7 +1750,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     logoutBtn.addEventListener('click', async () => {
         closeCornerMenu();
-        await flushObservationSnapshot();
+        await observationSyncChain;
         await supabase.auth.signOut();
         currentUser = null;
         loadedUserId = null;
@@ -1899,11 +1888,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 await importDeckForUserIfNeeded(deck);
             }
 
+            await computeObservationSnapshotAndDecks();
             await buildNextChunk();
 
             updateMessage('', '');
             setupPage.style.display = 'none';
             playerPage.style.display = 'block';
+            document.body.classList.add('player-active');
             drawFlashcard();
         } catch (error) {
             updateMessage(`Failed to initialize: ${error.message}`, 'error-message');
@@ -2031,17 +2022,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     backBtn.addEventListener('click', async () => {
+        document.body.classList.remove('player-active');
         playerPage.style.display = 'none';
         setupPage.style.display = 'block';
         updateStartButton();
         if (pendingSaves.length > 0) {
             await Promise.allSettled(pendingSaves);
         }
+        await observationSyncChain;
         fetchUserDecks();
-        if (hasPendingObservationSync || pendingPassedByDate.size > 0) {
-            hasPendingObservationSync = true;
-            flushObservationSnapshot();
-        } else {
+        if (!observationState || observationState.date !== getLocalDate()) {
             syncTodayObservationSnapshotQuietly();
         }
     });
@@ -2076,9 +2066,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 syncBtn.disabled = false;
                 if (labelSpan) labelSpan.textContent = 'Save to Cloud';
             }
-        } else if (hasPendingObservationSync || pendingPassedByDate.size > 0) {
-            await flushObservationSnapshot();
-            setCloudStatus('Observation log synced to cloud.', 'success-message');
         } else {
             setCloudStatus('No unsaved changes.', 'info-message');
         }
@@ -2154,7 +2141,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             globalTotalCards++;
             globalTotalDue++;
             updateBoard();
-            scheduleObservationSnapshotSync();
+            if (observationState && observationState.date === todayStr) {
+                observationState.mainCount += 1;
+                observationState.dueCount += 1;
+            }
+            pushObservationRowDirect();
 
             if (combinedDueQueue.length === 1 && !currentItem) {
                 nextCard();
@@ -2207,6 +2198,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const S = userSettings.winning_streak || 2;
         let dueReduced = false;
+        let passedNextReview = '';
 
         if (isNewCard) {
             if (isPassed) {
@@ -2219,6 +2211,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     currentItem.new_consecutive = 0;
                     globalTotalDue = Math.max(0, globalTotalDue - 1);
                     dueReduced = true;
+                    passedNextReview = srsResult.next_review;
                 } else {
                     const randS = Math.floor(Math.random() * S) + 1;
                     const insertIndex = Math.min(7 + (2 * randS), combinedDueQueue.length);
@@ -2253,6 +2246,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         currentItem.pass_streak = 0;
                         globalTotalDue = Math.max(0, globalTotalDue - 1);
                         dueReduced = true;
+                        passedNextReview = srsResult.next_review;
                     } else {
                         const randS = Math.floor(Math.random() * S) + 1;
                         const insertIndex = Math.min(7 + (2 * randS), combinedDueQueue.length);
@@ -2266,6 +2260,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     currentItem.pass_streak = 0;
                     globalTotalDue = Math.max(0, globalTotalDue - 1);
                     dueReduced = true;
+                    passedNextReview = srsResult.next_review;
                 }
             } else if (isFailed) {
                 currentItem.score += points;
@@ -2289,8 +2284,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         pendingSaves.push(savePromise);
         if (dueReduced) {
             const todayStr = getLocalDate();
-            pendingPassedByDate.set(todayStr, (pendingPassedByDate.get(todayStr) || 0) + 1);
-            scheduleObservationSnapshotSync();
+            if (observationState && observationState.date === todayStr) {
+                if (passedNextReview > todayStr) {
+                    observationState.dueCount = Math.max(0, observationState.dueCount - 1);
+                }
+                observationState.passedCount += 1;
+            }
+            pushObservationRowDirect(1);
         }
         try {
             await savePromise;
@@ -2310,6 +2310,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             true
         );
         if (isConfirmed) {
+            const todayStr = getLocalDate();
+            const wasDueToday = (currentItem.next_review || todayStr) <= todayStr;
             const { error } = await supabase.from('user_flashcards').delete()
                 .eq('id', currentItem.id).eq('user_id', currentUser.id).eq('deck_key', currentItem.deck_key);
             if (error) {
@@ -2318,11 +2320,19 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             combinedDueQueue = combinedDueQueue.filter(c => c.id !== currentItem.id);
             globalTotalCards = Math.max(0, globalTotalCards - 1);
-            globalTotalDue = Math.max(0, globalTotalDue - 1);
+            if (wasDueToday) {
+                globalTotalDue = Math.max(0, globalTotalDue - 1);
+            }
             updateBoard();
             nextCard();
             setCloudStatus('Card deleted from cloud.', 'success-message');
-            scheduleObservationSnapshotSync();
+            if (observationState && observationState.date === todayStr) {
+                observationState.mainCount = Math.max(0, observationState.mainCount - 1);
+                if (wasDueToday) {
+                    observationState.dueCount = Math.max(0, observationState.dueCount - 1);
+                }
+            }
+            pushObservationRowDirect();
         }
     });
 
@@ -2365,10 +2375,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             loadMoreBtn.style.display = 'none';
 
             isAnswerVisible = false;
-            drawFlashcard();
-
             mainControls.style.display = 'flex';
             feedbackBtns2.style.display = 'none';
+            drawFlashcard();
         } catch (err) {
             console.error('Display Error:', err);
         }
@@ -2377,9 +2386,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     showAnswerBtn.onclick = () => {
         if (!currentItem) return;
         isAnswerVisible = true;
-        drawFlashcard();
         mainControls.style.display = 'none';
         feedbackBtns2.style.display = 'flex';
+        drawFlashcard();
     };
 
     function wrapTextAutoFit(context, text, x, centerY, maxWidth, maxHeight, baseFontSize, fontWeight, color, minFontSize = 14) {
