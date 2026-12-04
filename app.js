@@ -186,6 +186,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btnBulkCancel = document.getElementById('btn-bulk-cancel');
     const btnBulkSave = document.getElementById('btn-bulk-save');
 
+    // Next Chunk Modal Elements
+    const nextChunkModal = document.getElementById('next-chunk-modal');
+    const nextChunkDeckList = document.getElementById('next-chunk-deck-list');
+    const btnNextChunkClose = document.getElementById('btn-next-chunk-close');
+    const btnNextChunkCancel = document.getElementById('btn-next-chunk-cancel');
+    const btnNextChunkConfirm = document.getElementById('btn-next-chunk-confirm');
+
     // Confirm Modal & Toast Container
     const confirmModal = document.getElementById('confirm-modal');
     const confirmModalTitle = document.getElementById('confirm-modal-title');
@@ -199,6 +206,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         manageDecksModal,
         settingsModal,
         observationModal,
+        nextChunkModal,
         exportScoreModal,
         gkModal,
         renameModal,
@@ -746,7 +754,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 let sumDueNew = 0;
                 let sumDueOld = 0;
 
-                deckSummaries.forEach(item => {
+                const sortedSummaries = [...deckSummaries].sort((a, b) =>
+                    (b.dueOld - a.dueOld) || (b.dueNew - a.dueNew) || (b.total - a.total) || a.deck_name.localeCompare(b.deck_name)
+                );
+
+                sortedSummaries.forEach(item => {
                     sumTotal += item.total;
                     sumDueNew += item.dueNew;
                     sumDueOld += item.dueOld;
@@ -2011,7 +2023,98 @@ document.addEventListener('DOMContentLoaded', async () => {
         initializeCombinedSession();
     });
 
-    loadMoreBtn.addEventListener('click', async () => {
+    function openNextChunkModal() {
+        if (!currentUser || selectedDecks.length === 0) return;
+        nextChunkDeckList.innerHTML = '';
+
+        selectedDecks.forEach(deck => {
+            const row = document.createElement('div');
+            row.className = 'deck-card';
+            row.style.cursor = 'default';
+
+            const leftWrap = document.createElement('div');
+            leftWrap.className = 'deck-card-left';
+
+            const titleInline = document.createElement('div');
+            titleInline.className = 'deck-title-inline';
+
+            const titleSpan = document.createElement('span');
+            titleSpan.className = 'deck-card-title';
+            titleSpan.textContent = deck.name;
+            titleInline.appendChild(titleSpan);
+
+            const hintBadge = document.createElement('span');
+            hintBadge.className = 'deck-badge badge-neutral';
+            const initialLimit = (!Number.isNaN(Number(deck.hardWordsLimit)) && Number(deck.hardWordsLimit) >= 5)
+                ? Number(deck.hardWordsLimit)
+                : 5;
+            hintBadge.textContent = `~${initialLimit * 3} cards/chunk`;
+            titleInline.appendChild(hintBadge);
+
+            leftWrap.appendChild(titleInline);
+
+            const limitInput = document.createElement('input');
+            limitInput.type = 'number';
+            limitInput.className = 'deck-limit-input';
+            limitInput.id = `next-limit-${deck.id}`;
+            limitInput.value = String(initialLimit);
+            limitInput.min = '5';
+            limitInput.max = '200';
+            limitInput.title = `Hard Limit (~${initialLimit * 3} cards/chunk)`;
+            limitInput.setAttribute('aria-label', `Hard Limit for ${deck.name}`);
+
+            limitInput.addEventListener('input', () => {
+                const raw = parseInt(limitInput.value, 10);
+                const previewVal = (!Number.isNaN(raw) && raw >= 5) ? Math.min(200, raw) : 5;
+                hintBadge.textContent = `~${previewVal * 3} cards/chunk`;
+                limitInput.title = `Hard Limit (~${previewVal * 3} cards/chunk)`;
+            });
+
+            limitInput.addEventListener('change', (e) => {
+                let val = parseInt(e.target.value, 10);
+                if (Number.isNaN(val) || val < 5) val = 5;
+                if (val > 200) val = 200;
+                e.target.value = val;
+                hintBadge.textContent = `~${val * 3} cards/chunk`;
+                limitInput.title = `Hard Limit (~${val * 3} cards/chunk)`;
+            });
+
+            row.appendChild(leftWrap);
+            row.appendChild(limitInput);
+            nextChunkDeckList.appendChild(row);
+        });
+
+        nextChunkModal.style.display = 'flex';
+    }
+
+    function closeNextChunkModal() {
+        nextChunkModal.style.display = 'none';
+    }
+
+    btnNextChunkClose.addEventListener('click', closeNextChunkModal);
+    btnNextChunkCancel.addEventListener('click', closeNextChunkModal);
+
+    btnNextChunkConfirm.addEventListener('click', async () => {
+        if (!currentUser || selectedDecks.length === 0) return;
+
+        selectedDecks.forEach(deck => {
+            const inputEl = document.getElementById(`next-limit-${deck.id}`);
+            let val = inputEl ? parseInt(inputEl.value, 10) : deck.hardWordsLimit;
+            if (Number.isNaN(val) || val < 5) val = 5;
+            if (val > 200) val = 200;
+            deck.hardWordsLimit = val;
+            localStorage.setItem(`sfp_limit_${deck.id}`, val);
+
+            const setupLimitEl = document.getElementById(`limit-${deck.id}`);
+            if (setupLimitEl) {
+                setupLimitEl.value = val;
+                const hint = `Hard Limit (~${val * 3} cards/chunk)`;
+                setupLimitEl.title = hint;
+                setupLimitEl.setAttribute('aria-label', hint);
+            }
+        });
+
+        closeNextChunkModal();
         loadMoreBtn.style.display = 'none';
         try {
             await buildNextChunk();
@@ -2019,6 +2122,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             setCloudStatus(`Failed to load chunk: ${e.message}`, 'error-message');
             loadMoreBtn.style.display = 'inline-flex';
         }
+    });
+
+    loadMoreBtn.addEventListener('click', () => {
+        openNextChunkModal();
     });
 
     backBtn.addEventListener('click', async () => {
@@ -2737,6 +2844,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             if (observationModal.style.display === 'flex') {
                 closeObservationModal();
+                return;
+            }
+            if (nextChunkModal.style.display === 'flex') {
+                closeNextChunkModal();
                 return;
             }
             if (exportScoreModal.style.display === 'flex') {

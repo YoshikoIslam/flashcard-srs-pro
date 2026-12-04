@@ -1387,8 +1387,7 @@
 
             <div id="obs-status" class="info-message" style="display:none; margin-bottom:12px;"></div>
 
-            <div class="obs-section-title">Part A — Daily Progress Table</div>
-            <div class="obs-table-wrap">
+            <div class="obs-table-wrap" style="margin-bottom: 16px;">
                 <table class="obs-table">
                     <thead>
                         <tr>
@@ -1407,7 +1406,6 @@
                 </table>
             </div>
 
-            <div class="obs-section-title">Part B — Database Card Summary</div>
             <div class="obs-table-wrap">
                 <table class="obs-table">
                     <thead>
@@ -1426,6 +1424,22 @@
 
             <div class="modal-actions">
                 <button type="button" id="btn-obs-close" class="btn btn-outline">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Next Chunk Hard Limits Modal -->
+    <div id="next-chunk-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Next Chunk Hard Limits</h3>
+                <button type="button" id="btn-next-chunk-close" class="db-action-btn" aria-label="Close">Close</button>
+            </div>
+            <p style="font-size:0.86rem; color:var(--text-secondary); margin:0 0 12px;">Adjust hard limits for your active databases before loading the next chunk.</p>
+            <div id="next-chunk-deck-list" style="display:flex; flex-direction:column; gap:8px; max-height:300px; overflow-y:auto;"></div>
+            <div class="modal-actions">
+                <button type="button" id="btn-next-chunk-cancel" class="btn btn-outline">Cancel</button>
+                <button type="button" id="btn-next-chunk-confirm" class="btn btn-primary">Load Next Chunk</button>
             </div>
         </div>
     </div>
