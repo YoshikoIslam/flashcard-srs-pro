@@ -677,8 +677,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             passedCount
         };
 
+        const deckSummaries = Array.from(summaryMap.values()).sort((a, b) =>
+            (Number(b.dueOld) - Number(a.dueOld)) ||
+            (Number(b.dueNew) - Number(a.dueNew)) ||
+            (Number(b.total) - Number(a.total)) ||
+            String(a.deck_name || '').localeCompare(String(b.deck_name || ''))
+        );
+
         return {
-            deckSummaries: Array.from(summaryMap.values()),
+            deckSummaries,
             totalMain,
             totalDue,
             passedCount,
@@ -755,7 +762,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 let sumDueOld = 0;
 
                 const sortedSummaries = [...deckSummaries].sort((a, b) =>
-                    (b.dueOld - a.dueOld) || (b.dueNew - a.dueNew) || (b.total - a.total) || a.deck_name.localeCompare(b.deck_name)
+                    (Number(b.dueOld) - Number(a.dueOld)) ||
+                    (Number(b.dueNew) - Number(a.dueNew)) ||
+                    (Number(b.total) - Number(a.total)) ||
+                    String(a.deck_name || '').localeCompare(String(b.deck_name || ''))
                 );
 
                 sortedSummaries.forEach(item => {
