@@ -115,3 +115,29 @@ create policy "Users manage their own daily observation logs"
   to authenticated
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
+
+-- 5. Daily Challenge State (Stores daily 100-card selection and same-day progress per user)
+create table if not exists public.daily_challenge_state (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null unique references auth.users(id) on delete cascade,
+  challenge_date date not null,
+  selected_card_ids jsonb not null default '[]'::jsonb,
+  completed_card_ids jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_daily_challenge_state_user_date
+  on public.daily_challenge_state (user_id, challenge_date desc);
+
+alter table public.daily_challenge_state enable row level security;
+revoke all on table public.daily_challenge_state from anon, authenticated;
+grant select, insert, update, delete on table public.daily_challenge_state to authenticated;
+
+drop policy if exists "Users manage their own daily challenge state" on public.daily_challenge_state;
+create policy "Users manage their own daily challenge state"
+  on public.daily_challenge_state
+  for all
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
