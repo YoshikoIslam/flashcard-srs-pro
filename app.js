@@ -2828,7 +2828,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             pushObservationRowDirect(1);
 
-            if (isDailyChallengeActive && dailyChallengeState && dailyChallengeState.date === todayStr) {
+            if (dailyChallengeState && dailyChallengeState.date === todayStr) {
                 if (dailyChallengeState.selectedIds.includes(changedCard.id) &&
                     !dailyChallengeState.completedIds.includes(changedCard.id)) {
                     dailyChallengeState.completedIds.push(changedCard.id);
@@ -2878,7 +2878,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (wasDueToday || isDailyChallengeActive) {
                 globalTotalDue = Math.max(0, globalTotalDue - 1);
             }
-            if (isDailyChallengeActive && dailyChallengeState) {
+            if (dailyChallengeState && dailyChallengeState.selectedIds.includes(deletedId)) {
                 dailyChallengeState.selectedIds = dailyChallengeState.selectedIds.filter(id => id !== deletedId);
                 dailyChallengeState.completedIds = dailyChallengeState.completedIds.filter(id => id !== deletedId);
                 queueDailyChallengeSave({
