@@ -67,9 +67,17 @@ create table if not exists public.user_settings (
   level_4_days integer not null default 9 check (level_4_days >= 0),
   level_5_days integer not null default 14 check (level_5_days >= 0),
   level_6_days integer not null default 20 check (level_6_days >= 0),
+  daily_challenge_limit integer not null default 100 check (daily_challenge_limit >= 1 and daily_challenge_limit <= 500),
+  new_cards_limit integer not null default 5 check (new_cards_limit >= 0 and new_cards_limit <= 200),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.user_settings
+  add column if not exists daily_challenge_limit integer not null default 100 check (daily_challenge_limit >= 1 and daily_challenge_limit <= 500);
+
+alter table public.user_settings
+  add column if not exists new_cards_limit integer not null default 5 check (new_cards_limit >= 0 and new_cards_limit <= 200);
 
 alter table public.user_settings enable row level security;
 

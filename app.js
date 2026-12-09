@@ -10,7 +10,9 @@ const DEFAULT_USER_SETTINGS = {
     level_3_days: 5,
     level_4_days: 9,
     level_5_days: 14,
-    level_6_days: 20
+    level_6_days: 20,
+    daily_challenge_limit: 100,
+    new_cards_limit: 5
 };
 
 const ENGLISH_MONTHS = [
@@ -123,6 +125,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Settings Modal Elements
     const settingsModal = document.getElementById('settings-modal');
     const settingsWinningStreak = document.getElementById('settings-winning-streak');
+    const settingsDailyChallengeLimit = document.getElementById('settings-daily-challenge-limit');
+    const settingsNewCardsLimit = document.getElementById('settings-new-cards-limit');
     const settingsLevelInputs = {
         1: document.getElementById('settings-level-1'),
         2: document.getElementById('settings-level-2'),
@@ -383,6 +387,24 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    function getEffectiveDailyChallengeLimit() {
+        return (Number.isInteger(userSettings.daily_challenge_limit) && userSettings.daily_challenge_limit >= 1)
+            ? userSettings.daily_challenge_limit
+            : DEFAULT_USER_SETTINGS.daily_challenge_limit;
+    }
+
+    function getEffectiveNewLimit() {
+        return (Number.isInteger(userSettings.new_cards_limit) && userSettings.new_cards_limit >= 0)
+            ? userSettings.new_cards_limit
+            : DEFAULT_USER_SETTINGS.new_cards_limit;
+    }
+
+    function estimateChunkSize(hardWordsLimit) {
+        const newLimit = getEffectiveNewLimit();
+        const reviewLimit = Math.max(0, (hardWordsLimit * 2) - 5);
+        return hardWordsLimit + reviewLimit + newLimit;
+    }
+
     async function fetchUserSettings() {
         if (!currentUser) {
             userSettings = { ...DEFAULT_USER_SETTINGS };
@@ -391,7 +413,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
             const { data, error } = await supabase
                 .from('user_settings')
-                .select('winning_streak, level_1_days, level_2_days, level_3_days, level_4_days, level_5_days, level_6_days')
+                .select('winning_streak, level_1_days, level_2_days, level_3_days, level_4_days, level_5_days, level_6_days, daily_challenge_limit, new_cards_limit')
                 .eq('user_id', currentUser.id)
                 .maybeSingle();
 
@@ -405,7 +427,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                     level_3_days: Number.isInteger(data.level_3_days) ? data.level_3_days : DEFAULT_USER_SETTINGS.level_3_days,
                     level_4_days: Number.isInteger(data.level_4_days) ? data.level_4_days : DEFAULT_USER_SETTINGS.level_4_days,
                     level_5_days: Number.isInteger(data.level_5_days) ? data.level_5_days : DEFAULT_USER_SETTINGS.level_5_days,
-                    level_6_days: Number.isInteger(data.level_6_days) ? data.level_6_days : DEFAULT_USER_SETTINGS.level_6_days
+                    level_6_days: Number.isInteger(data.level_6_days) ? data.level_6_days : DEFAULT_USER_SETTINGS.level_6_days,
+                    daily_challenge_limit: (Number.isInteger(data.daily_challenge_limit) && data.daily_challenge_limit >= 1)
+                        ? data.daily_challenge_limit
+                        : DEFAULT_USER_SETTINGS.daily_challenge_limit,
+                    new_cards_limit: (Number.isInteger(data.new_cards_limit) && data.new_cards_limit >= 0)
+                        ? data.new_cards_limit
+                        : DEFAULT_USER_SETTINGS.new_cards_limit
                 };
             } else {
                 userSettings = { ...DEFAULT_USER_SETTINGS };
@@ -419,6 +447,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function populateSettingsInputs() {
         settingsWinningStreak.value = userSettings.winning_streak;
+        settingsDailyChallengeLimit.value = getEffectiveDailyChallengeLimit();
+        settingsNewCardsLimit.value = getEffectiveNewLimit();
         settingsLevelInputs[1].value = userSettings.level_1_days;
         settingsLevelInputs[2].value = userSettings.level_2_days;
         settingsLevelInputs[3].value = userSettings.level_3_days;
@@ -456,6 +486,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!currentUser) return;
 
         const winningStreak = parseInt(settingsWinningStreak.value, 10);
+        const dailyChallengeLimit = parseInt(settingsDailyChallengeLimit.value, 10);
+        const newCardsLimit = parseInt(settingsNewCardsLimit.value, 10);
         const l1 = parseInt(settingsLevelInputs[1].value, 10);
         const l2 = parseInt(settingsLevelInputs[2].value, 10);
         const l3 = parseInt(settingsLevelInputs[3].value, 10);
@@ -468,11 +500,26 @@ document.addEventListener('DOMContentLoaded', async () => {
             settingsStatus.style.color = 'var(--btn-fail-bg)';
             return;
         }
+        if (Number.isNaN(dailyChallengeLimit) || dailyChallengeLimit < 1 || dailyChallengeLimit > 500) {
+            settingsStatus.textContent = 'Daily Challenge Cards must be between 1 and 500.';
+            settingsStatus.style.color = 'var(--btn-fail-bg)';
+            return;
+        }
+        if (Number.isNaN(newCardsLimit) || newCardsLimit < 0 || newCardsLimit > 200) {
+            settingsStatus.textContent = 'New Cards per Chunk must be between 0 and 200.';
+            settingsStatus.style.color = 'var(--btn-fail-bg)';
+            return;
+        }
         if ([l1, l2, l3, l4, l5, l6].some(v => Number.isNaN(v) || v < 0)) {
             settingsStatus.textContent = 'All level day intervals must be 0 or greater.';
             settingsStatus.style.color = 'var(--btn-fail-bg)';
             return;
         }
+
+        const prevDailyLimit = getEffectiveDailyChallengeLimit();
+        const prevNewLimit = getEffectiveNewLimit();
+        const dailyLimitChanged = (dailyChallengeLimit !== prevDailyLimit);
+        const newLimitChanged = (newCardsLimit !== prevNewLimit);
 
         btnSettingsSave.disabled = true;
         settingsStatus.textContent = 'Saving settings to Supabase...';
@@ -488,6 +535,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 level_4_days: l4,
                 level_5_days: l5,
                 level_6_days: l6,
+                daily_challenge_limit: dailyChallengeLimit,
+                new_cards_limit: newCardsLimit,
                 updated_at: new Date().toISOString()
             };
 
@@ -504,11 +553,25 @@ document.addEventListener('DOMContentLoaded', async () => {
                 level_3_days: l3,
                 level_4_days: l4,
                 level_5_days: l5,
-                level_6_days: l6
+                level_6_days: l6,
+                daily_challenge_limit: dailyChallengeLimit,
+                new_cards_limit: newCardsLimit
             };
 
+            if (dailyLimitChanged) {
+                settingsStatus.textContent = `Regenerating ${dailyChallengeLimit} Daily Challenge cards...`;
+                await regenerateDailyChallengeForToday(dailyChallengeLimit);
+            } else if (newLimitChanged) {
+                renderDeckList();
+            }
+
             closeSettingsModal();
-            showToast('Settings saved to Supabase.', 'success');
+            showToast(
+                dailyLimitChanged
+                    ? `Settings saved & Daily Challenge regenerated (${dailyChallengeLimit} cards).`
+                    : 'Settings saved to Supabase.',
+                'success'
+            );
             if (playerPage.style.display === 'block') {
                 drawFlashcard();
                 setCloudStatus(`Settings updated (Winning Streak: ${userSettings.winning_streak}).`, 'success-message');
@@ -1191,6 +1254,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             titleSpan.textContent = 'Daily Challenge';
             titleInline.appendChild(titleSpan);
 
+            const dailyLimit = getEffectiveDailyChallengeLimit();
+            const hardHalf = Math.ceil(dailyLimit / 2);
+            const highHalf = dailyLimit - hardHalf;
+
             const statusBadge = document.createElement('span');
             if (dailyChallengeState && dailyChallengeState.date === todayStr && dailyChallengeState.selectedIds.length > 0) {
                 const remaining = Math.max(0, dailyChallengeState.selectedIds.length - dailyChallengeState.completedIds.length);
@@ -1203,7 +1270,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             } else {
                 statusBadge.className = 'deck-badge badge-due';
-                statusBadge.textContent = '100 cards';
+                statusBadge.textContent = `${dailyLimit} cards`;
             }
             titleInline.appendChild(statusBadge);
 
@@ -1212,8 +1279,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const ruleTag = document.createElement('span');
             ruleTag.className = 'deck-daily-tag';
-            ruleTag.textContent = '50 Hard + 50 High';
-            ruleTag.title = 'Daily Challenge: 50 Hard + 50 High-Level cards/day (Weight = Overdue Days * 2 - Score)';
+            ruleTag.textContent = `${hardHalf} Hard + ${highHalf} High`;
+            ruleTag.title = `Daily Challenge: ${hardHalf} Hard + ${highHalf} High-Level cards/day (Weight = Overdue Days * 2 - Score)`;
 
             function syncMutualExclusion() {
                 if (checkbox.checked) {
@@ -1305,7 +1372,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             limitInput.max = '200';
 
             function updateLimitTooltip(limitVal) {
-                const hintText = `Hard Limit (~${limitVal * 3} cards/chunk)`;
+                const hintText = `Hard Limit (~${estimateChunkSize(limitVal)} cards/chunk)`;
                 limitInput.title = hintText;
                 limitInput.setAttribute('aria-label', hintText);
             }
@@ -1395,17 +1462,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         const dailyChk = Array.from(checkboxes).find(chk => chk.value === DAILY_CHALLENGE_ID);
         if (dailyChk) {
             const todayStr = getLocalDate();
+            const dailyLimit = getEffectiveDailyChallengeLimit();
+            const hardHalf = Math.ceil(dailyLimit / 2);
+            const highHalf = dailyLimit - hardHalf;
             if (stickySummaryTitle) stickySummaryTitle.textContent = 'Daily Challenge Selected';
             if (dailyChallengeState && dailyChallengeState.date === todayStr && dailyChallengeState.selectedIds.length > 0) {
                 const total = dailyChallengeState.selectedIds.length;
                 const remaining = Math.max(0, total - dailyChallengeState.completedIds.length);
+                const activeHard = Math.ceil(total / 2);
+                const activeHigh = total - activeHard;
                 if (stickySummarySub) {
                     stickySummarySub.textContent = remaining === 0
                         ? `All ${total} cards completed for today`
-                        : `${remaining} of ${total} cards remaining today (50 Hard + 50 High)`;
+                        : `${remaining} of ${total} cards remaining today (${activeHard} Hard + ${activeHigh} High)`;
                 }
             } else if (stickySummarySub) {
-                stickySummarySub.textContent = 'Up to 100 cards (50 Hard + 50 High-Level) across all databases';
+                stickySummarySub.textContent = `Up to ${dailyLimit} cards (${hardHalf} Hard + ${highHalf} High-Level) across all databases`;
             }
             setStartButtonContent('Start Daily Challenge', false);
             return;
@@ -1418,13 +1490,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             const limitEl = document.getElementById(`limit-${chk.value}`);
             const rawLimit = limitEl ? parseInt(limitEl.value, 10) : 5;
             const limit = (!Number.isNaN(rawLimit) && rawLimit >= 5) ? rawLimit : 5;
+            const estChunk = estimateChunkSize(limit);
             const stat = deckStatsMap.get(chk.value);
 
             if (stat) {
                 totalDue += stat.due;
-                approxChunk += Math.min(stat.due, limit * 3);
+                approxChunk += Math.min(stat.due, estChunk);
             } else {
-                approxChunk += limit * 3;
+                approxChunk += estChunk;
             }
         });
 
@@ -1834,6 +1907,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             fetchUserSettings(),
             fetchUserDecks()
         ]);
+        renderDeckList();
         if (currentUser && currentUser.id === targetId) {
             syncTodayObservationSnapshotQuietly();
         }
@@ -1932,8 +2006,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         const todayStr = getLocalDate();
         const todayDate = new Date(todayStr);
 
-        const newLimit = 5;
-        const reviewLimit = (hardWordsLimit * 2) - 5;
+        const newLimit = getEffectiveNewLimit();
+        const reviewLimit = Math.max(0, (hardWordsLimit * 2) - 5);
         const totalTarget = hardWordsLimit + reviewLimit + newLimit;
 
         const newPool = [];
@@ -2070,7 +2144,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         return arr;
     }
 
-    function selectDailyChallengeCards(allCards, todayStr) {
+    function selectDailyChallengeCards(allCards, todayStr, totalOverride = null) {
         const todayDate = new Date(todayStr);
         const getOverdueDays = (reviewDateStr) => {
             if (!reviewDateStr) return 0;
@@ -2122,14 +2196,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         futureHardPool.sort(prioritySort);
         futureHighPool.sort(prioritySort);
 
-        const targetTotal = 100;
-        const targetHalf = 50;
+        const targetTotal = (Number.isInteger(totalOverride) && totalOverride >= 1)
+            ? totalOverride
+            : getEffectiveDailyChallengeLimit();
+        const targetHard = Math.ceil(targetTotal / 2);
+        const targetHigh = targetTotal - targetHard;
 
-        // 1) Pick up to 50 Hard + 50 High-Level from due cards first
-        const selectedHard = dueHardPool.slice(0, targetHalf);
-        const selectedHigh = dueHighPool.slice(0, targetHalf);
+        // 1) Pick up to targetHard + targetHigh from due cards first
+        const selectedHard = dueHardPool.slice(0, targetHard);
+        const selectedHigh = dueHighPool.slice(0, targetHigh);
 
-        // 2) Backfill from remaining due cards if either pool had fewer than 50
+        // 2) Backfill from remaining due cards if either pool had fewer than its target
         const dueHardRest = dueHardPool.slice(selectedHard.length);
         const dueHighRest = dueHighPool.slice(selectedHigh.length);
         let remainingSlots = targetTotal - (selectedHard.length + selectedHigh.length);
@@ -2141,11 +2218,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         }
 
-        // 3) If total due Hard + High-Level < 100, top up using non-due Hard/High-Level cards
+        // 3) If total due Hard + High-Level < targetTotal, top up using non-due Hard/High-Level cards
         remainingSlots = targetTotal - (selectedHard.length + selectedHigh.length);
         if (remainingSlots > 0) {
-            const needHard = Math.max(0, targetHalf - selectedHard.length);
-            const needHigh = Math.max(0, targetHalf - selectedHigh.length);
+            const needHard = Math.max(0, targetHard - selectedHard.length);
+            const needHigh = Math.max(0, targetHigh - selectedHigh.length);
             const extraHard = futureHardPool.slice(0, Math.min(needHard, remainingSlots));
             selectedHard.push(...extraHard);
             remainingSlots = targetTotal - (selectedHard.length + selectedHigh.length);
@@ -2171,6 +2248,46 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const combined = [...selectedHard, ...selectedHigh].slice(0, targetTotal);
         return shuffleArrayInPlace(combined);
+    }
+
+    async function regenerateDailyChallengeForToday(targetTotal) {
+        if (!currentUser) return [];
+        const todayStr = getLocalDate();
+
+        for (const deck of availableDecks) {
+            if (deck.file && deck.file !== 'personal') {
+                await importDeckForUserIfNeeded(deck);
+            }
+        }
+
+        const allCards = await fetchAllUserFlashcardsPaginated('id,deck_key,question,answer,level,score,next_review,pass_streak,new_consecutive');
+        const selectedCards = selectDailyChallengeCards(allCards, todayStr, targetTotal);
+
+        if (selectedCards.length === 0) {
+            await supabase.from('daily_challenge_state').delete().eq('user_id', currentUser.id);
+            dailyChallengeState = null;
+        } else {
+            const freshState = {
+                date: todayStr,
+                selectedIds: selectedCards.map(c => c.id),
+                completedIds: []
+            };
+            await queueDailyChallengeSave({ ...freshState });
+            dailyChallengeState = freshState;
+        }
+
+        renderDeckList();
+
+        if (isDailyChallengeActive) {
+            combinedDueQueue = selectedCards;
+            recentCardTracker = [];
+            chunkInitialCount = selectedCards.length;
+            globalTotalCards = selectedCards.length;
+            globalTotalDue = selectedCards.length;
+            updateBoard();
+            nextCard();
+        }
+        return selectedCards;
     }
 
     async function startDailyChallengeSession() {
@@ -2475,7 +2592,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const initialLimit = (!Number.isNaN(Number(deck.hardWordsLimit)) && Number(deck.hardWordsLimit) >= 5)
                 ? Number(deck.hardWordsLimit)
                 : 5;
-            hintBadge.textContent = `~${initialLimit * 3} cards/chunk`;
+            hintBadge.textContent = `~${estimateChunkSize(initialLimit)} cards/chunk`;
             titleInline.appendChild(hintBadge);
 
             leftWrap.appendChild(titleInline);
@@ -2487,14 +2604,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             limitInput.value = String(initialLimit);
             limitInput.min = '5';
             limitInput.max = '200';
-            limitInput.title = `Hard Limit (~${initialLimit * 3} cards/chunk)`;
+            limitInput.title = `Hard Limit (~${estimateChunkSize(initialLimit)} cards/chunk)`;
             limitInput.setAttribute('aria-label', `Hard Limit for ${deck.name}`);
 
             limitInput.addEventListener('input', () => {
                 const raw = parseInt(limitInput.value, 10);
                 const previewVal = (!Number.isNaN(raw) && raw >= 5) ? Math.min(200, raw) : 5;
-                hintBadge.textContent = `~${previewVal * 3} cards/chunk`;
-                limitInput.title = `Hard Limit (~${previewVal * 3} cards/chunk)`;
+                const estChunk = estimateChunkSize(previewVal);
+                hintBadge.textContent = `~${estChunk} cards/chunk`;
+                limitInput.title = `Hard Limit (~${estChunk} cards/chunk)`;
             });
 
             limitInput.addEventListener('change', (e) => {
@@ -2502,8 +2620,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (Number.isNaN(val) || val < 5) val = 5;
                 if (val > 200) val = 200;
                 e.target.value = val;
-                hintBadge.textContent = `~${val * 3} cards/chunk`;
-                limitInput.title = `Hard Limit (~${val * 3} cards/chunk)`;
+                const estChunk = estimateChunkSize(val);
+                hintBadge.textContent = `~${estChunk} cards/chunk`;
+                limitInput.title = `Hard Limit (~${estChunk} cards/chunk)`;
             });
 
             row.appendChild(leftWrap);
@@ -2535,7 +2654,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const setupLimitEl = document.getElementById(`limit-${deck.id}`);
             if (setupLimitEl) {
                 setupLimitEl.value = val;
-                const hint = `Hard Limit (~${val * 3} cards/chunk)`;
+                const hint = `Hard Limit (~${estimateChunkSize(val)} cards/chunk)`;
                 setupLimitEl.title = hint;
                 setupLimitEl.setAttribute('aria-label', hint);
             }
