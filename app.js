@@ -401,7 +401,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function estimateChunkSize(hardWordsLimit) {
         const newLimit = getEffectiveNewLimit();
-        const reviewLimit = Math.max(0, (hardWordsLimit * 2) - 5);
+        const reviewLimit = Math.max(0, (hardWordsLimit * 2) - newLimit);
         return hardWordsLimit + reviewLimit + newLimit;
     }
 
@@ -815,11 +815,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         obsStatus.style.display = 'none';
         btnObsRefresh.disabled = true;
         obsDeckSummaryBody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--text-secondary);">Loading...</td></tr>';
-        obsDailyProgressBody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--text-secondary);">Loading...</td></tr>';
+        obsDailyProgressBody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--text-secondary);">Loading...</td></tr>';
 
         try {
             const { deckSummaries, todayStr } = await computeObservationSnapshotAndDecks();
             const logs = await fetchAllObservationLogsPaginated();
+            const todayDueOld = deckSummaries.reduce((acc, item) => acc + (Number(item.dueOld) || 0), 0);
 
             // Render Part A: Database-wise Summary
             obsDeckSummaryBody.innerHTML = '';
@@ -877,19 +878,21 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Render Part B: Daily Progress Table
             obsDailyProgressBody.innerHTML = '';
             if (logs.length === 0) {
-                obsDailyProgressBody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--text-secondary);">No daily logs found.</td></tr>';
+                obsDailyProgressBody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--text-secondary);">No daily logs found.</td></tr>';
             } else {
                 const computedLogs = logs.map(row => {
                     const main = Number(row.main_count) || 0;
                     const due = Number(row.due_count) || 0;
                     const passed = Number(row.passed_count) || 0;
                     const complete = main === 0 ? 0 : ((main - due) / main) * 100;
+                    const todayPct = main === 0 ? 0 : (passed / main) * 100;
                     return {
                         log_date: row.log_date,
                         main,
                         due,
                         passed,
-                        complete
+                        complete,
+                        todayPct
                     };
                 });
 
@@ -903,17 +906,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                         tr.className = 'today-row';
                     }
 
-                    const tdMain = document.createElement('td');
-                    tdMain.className = 'num-col';
-                    tdMain.textContent = row.main;
-
                     const tdDue = document.createElement('td');
                     tdDue.className = 'num-col';
-                    tdDue.textContent = row.due;
+                    tdDue.textContent = row.log_date === todayStr ? todayDueOld : row.due;
 
                     const tdComplete = document.createElement('td');
                     tdComplete.className = 'num-col';
                     tdComplete.textContent = `${row.complete.toFixed(2)}%`;
+
+                    const tdToday = document.createElement('td');
+                    tdToday.className = 'num-col';
+                    tdToday.textContent = `${row.todayPct.toFixed(2)}%`;
 
                     const tdGrowth = document.createElement('td');
                     tdGrowth.className = 'num-col';
@@ -940,14 +943,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         tdStaticDev.classList.add('val-neutral');
                     }
 
-                    const tdPassed = document.createElement('td');
-                    tdPassed.className = 'num-col';
-                    tdPassed.textContent = row.passed;
-
-                    const tdDate = document.createElement('td');
-                    tdDate.textContent = formatShortDate(row.log_date);
-
-                    tr.append(tdMain, tdDue, tdComplete, tdGrowth, tdStaticDev, tdPassed, tdDate);
+                    tr.append(tdDue, tdComplete, tdToday, tdGrowth, tdStaticDev);
                     obsDailyProgressBody.appendChild(tr);
                 }
             }
@@ -956,7 +952,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             obsStatus.className = 'error-message';
             obsStatus.style.display = 'block';
             obsDeckSummaryBody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--btn-fail-bg);">Load failed</td></tr>';
-            obsDailyProgressBody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--btn-fail-bg);">Load failed</td></tr>';
+            obsDailyProgressBody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--btn-fail-bg);">Load failed</td></tr>';
         } finally {
             btnObsRefresh.disabled = false;
         }
@@ -2007,7 +2003,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const todayDate = new Date(todayStr);
 
         const newLimit = getEffectiveNewLimit();
-        const reviewLimit = Math.max(0, (hardWordsLimit * 2) - 5);
+        const reviewLimit = Math.max(0, (hardWordsLimit * 2) - newLimit);
         const totalTarget = hardWordsLimit + reviewLimit + newLimit;
 
         const newPool = [];
