@@ -99,6 +99,7 @@ create table if not exists public.daily_observation_logs (
   log_date date not null,
   main_count integer not null default 0 check (main_count >= 0),
   due_count integer not null default 0 check (due_count >= 0),
+  due_old_count integer check (due_old_count is null or due_old_count >= 0),
   passed_count integer not null default 0 check (passed_count >= 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -107,6 +108,9 @@ create table if not exists public.daily_observation_logs (
 
 alter table public.daily_observation_logs
   add column if not exists passed_count integer not null default 0 check (passed_count >= 0);
+
+alter table public.daily_observation_logs
+  add column if not exists due_old_count integer check (due_old_count is null or due_old_count >= 0);
 
 create index if not exists daily_observation_logs_owner_date_idx
   on public.daily_observation_logs (user_id, log_date);

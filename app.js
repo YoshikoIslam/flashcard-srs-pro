@@ -638,7 +638,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         while (hasMore) {
             const { data, error } = await supabase
                 .from('daily_observation_logs')
-                .select('log_date,main_count,due_count,passed_count')
+                .select('log_date,main_count,due_count,due_old_count,passed_count')
                 .eq('user_id', currentUser.id)
                 .order('log_date', { ascending: true })
                 .range(offset, offset + pageSize - 1);
@@ -663,7 +663,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     async function computeObservationSnapshotCore() {
         if (!currentUser) {
-            return { deckSummaries: [], totalMain: 0, totalDue: 0, passedCount: 0, todayStr: getLocalDate() };
+            return { deckSummaries: [], totalMain: 0, totalDue: 0, totalDueOld: 0, passedCount: 0, todayStr: getLocalDate() };
         }
 
         const { data: userDecks, error: deckErr } = await supabase
@@ -690,6 +690,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         let totalMain = 0;
         let totalDue = 0;
+        let totalDueOld = 0;
 
         allCards.forEach(card => {
             if (!summaryMap.has(card.deck_key)) {
@@ -711,6 +712,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     stat.dueNew += 1;
                 } else {
                     stat.dueOld += 1;
+                    totalDueOld += 1;
                 }
             }
         });
@@ -733,6 +735,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 log_date: todayStr,
                 main_count: totalMain,
                 due_count: totalDue,
+                due_old_count: totalDueOld,
                 passed_count: passedCount,
                 updated_at: new Date().toISOString()
             }, { onConflict: 'user_id,log_date' });
@@ -743,6 +746,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             date: todayStr,
             mainCount: totalMain,
             dueCount: totalDue,
+            dueOldCount: totalDueOld,
             passedCount
         };
 
@@ -757,6 +761,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             deckSummaries,
             totalMain,
             totalDue,
+            totalDueOld,
             passedCount,
             todayStr
         };
@@ -790,6 +795,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     log_date: observationState.date,
                     main_count: observationState.mainCount,
                     due_count: observationState.dueCount,
+                    due_old_count: observationState.dueOldCount,
                     passed_count: observationState.passedCount,
                     updated_at: new Date().toISOString()
                 }, { onConflict: 'user_id,log_date' });
@@ -883,6 +889,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const computedLogs = logs.map(row => {
                     const main = Number(row.main_count) || 0;
                     const due = Number(row.due_count) || 0;
+                    const dueOld = (row.due_old_count === null || row.due_old_count === undefined)
+                        ? null
+                        : (Number(row.due_old_count) || 0);
                     const passed = Number(row.passed_count) || 0;
                     const complete = main === 0 ? 0 : ((main - due) / main) * 100;
                     const todayPct = main === 0 ? 0 : (passed / main) * 100;
@@ -890,6 +899,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         log_date: row.log_date,
                         main,
                         due,
+                        dueOld,
                         passed,
                         complete,
                         todayPct
@@ -908,7 +918,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                     const tdDue = document.createElement('td');
                     tdDue.className = 'num-col';
-                    tdDue.textContent = row.log_date === todayStr ? todayDueOld : row.due;
+                    if (row.log_date === todayStr) {
+                        tdDue.textContent = todayDueOld;
+                    } else if (row.dueOld !== null) {
+                        tdDue.textContent = row.dueOld;
+                    } else {
+                        tdDue.textContent = '-';
+                        tdDue.classList.add('val-neutral');
+                    }
 
                     const tdComplete = document.createElement('td');
                     tdComplete.className = 'num-col';
@@ -2847,7 +2864,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const isNewCard = (currentItem.level === 0 && currentItem.score === 0);
 
         const S = userSettings.winning_streak || 2;
-        const wasDueToday = (currentItem.next_review || getLocalDate()) <= getLocalDate();
+        const todayStrAtStart = getLocalDate();
+        const wasDueToday = (currentItem.next_review || todayStrAtStart) <= todayStrAtStart;
+        const wasDueOld = wasDueToday && !isNewCard;
         let dueReduced = false;
         let passedNextReview = '';
 
@@ -2931,18 +2950,31 @@ document.addEventListener('DOMContentLoaded', async () => {
         const changedCard = currentItem;
         nextCard();
 
+        const todayStr = getLocalDate();
+        const nowDueToday = (changedCard.next_review || todayStr) <= todayStr;
+        const nowIsNew = (changedCard.level === 0 && changedCard.score === 0);
+        const nowDueOld = nowDueToday && !nowIsNew;
+        const dueDelta = (nowDueToday ? 1 : 0) - (wasDueToday ? 1 : 0);
+        const dueOldDelta = (nowDueOld ? 1 : 0) - (wasDueOld ? 1 : 0);
+
         const savePromise = saveCardToCloud(changedCard, true);
         pendingSaves.push(savePromise);
-        if (dueReduced) {
-            const todayStr = getLocalDate();
+        if (dueReduced || dueDelta !== 0 || dueOldDelta !== 0) {
             if (observationState && observationState.date === todayStr) {
-                if (wasDueToday && passedNextReview > todayStr) {
-                    observationState.dueCount = Math.max(0, observationState.dueCount - 1);
+                if (dueDelta !== 0) {
+                    observationState.dueCount = Math.max(0, observationState.dueCount + dueDelta);
                 }
-                observationState.passedCount += 1;
+                if (dueOldDelta !== 0) {
+                    observationState.dueOldCount = Math.max(0, (observationState.dueOldCount || 0) + dueOldDelta);
+                }
+                if (dueReduced) {
+                    observationState.passedCount += 1;
+                }
             }
-            pushObservationRowDirect(1);
+            pushObservationRowDirect(dueReduced ? 1 : 0);
+        }
 
+        if (dueReduced) {
             if (dailyChallengeState && dailyChallengeState.date === todayStr) {
                 if (dailyChallengeState.selectedIds.includes(changedCard.id) &&
                     !dailyChallengeState.completedIds.includes(changedCard.id)) {
@@ -2982,6 +3014,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const todayStr = getLocalDate();
             const deletedId = currentItem.id;
             const wasDueToday = (currentItem.next_review || todayStr) <= todayStr;
+            const wasNewCard = (Number(currentItem.level) === 0 && Number(currentItem.score) === 0);
             const { error } = await supabase.from('user_flashcards').delete()
                 .eq('id', deletedId).eq('user_id', currentUser.id).eq('deck_key', currentItem.deck_key);
             if (error) {
@@ -3011,6 +3044,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 observationState.mainCount = Math.max(0, observationState.mainCount - 1);
                 if (wasDueToday) {
                     observationState.dueCount = Math.max(0, observationState.dueCount - 1);
+                    if (!wasNewCard) {
+                        observationState.dueOldCount = Math.max(0, (observationState.dueOldCount || 0) - 1);
+                    }
                 }
             }
             pushObservationRowDirect();
