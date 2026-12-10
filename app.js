@@ -12,7 +12,9 @@ const DEFAULT_USER_SETTINGS = {
     level_5_days: 14,
     level_6_days: 20,
     daily_challenge_limit: 100,
-    new_cards_limit: 5
+    new_cards_limit: 5,
+    exploring_new_db_count: 3,
+    exploring_new_cards_per_db: 10
 };
 
 const ENGLISH_MONTHS = [
@@ -64,9 +66,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     let bulkOriginalCards = [];
     let deckStatsMap = new Map();
     const DAILY_CHALLENGE_ID = '__daily_challenge__';
+    const EXPLORING_NEW_ID = '__exploring_new__';
     let isDailyChallengeActive = false;
+    let isExploringNewActive = false;
     let dailyChallengeState = null; // { date, selectedIds: [], completedIds: [] }
+    let exploringNewState = null; // { date, selectedIds: [], completedIds: [] }
     let dailyChallengeSyncChain = Promise.resolve();
+    let exploringNewSyncChain = Promise.resolve();
     let observationState = null;
     let observationSyncChain = Promise.resolve();
     let userSettings = { ...DEFAULT_USER_SETTINGS };
@@ -128,6 +134,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const settingsWinningStreak = document.getElementById('settings-winning-streak');
     const settingsDailyChallengeLimit = document.getElementById('settings-daily-challenge-limit');
     const settingsNewCardsLimit = document.getElementById('settings-new-cards-limit');
+    const settingsExploringDbCount = document.getElementById('settings-exploring-db-count');
+    const settingsExploringCardsPerDb = document.getElementById('settings-exploring-cards-per-db');
     const settingsLevelInputs = {
         1: document.getElementById('settings-level-1'),
         2: document.getElementById('settings-level-2'),
@@ -356,7 +364,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         chunkInitialCount = 0;
         hasUnsavedChanges = false;
         isDailyChallengeActive = false;
+        isExploringNewActive = false;
         dailyChallengeState = null;
+        exploringNewState = null;
         observationState = null;
         userSettings = { ...DEFAULT_USER_SETTINGS };
         document.body.classList.remove('player-active');
@@ -400,6 +410,22 @@ document.addEventListener('DOMContentLoaded', async () => {
             : DEFAULT_USER_SETTINGS.new_cards_limit;
     }
 
+    function getEffectiveExploringDbCount() {
+        return (Number.isInteger(userSettings.exploring_new_db_count) && userSettings.exploring_new_db_count >= 1)
+            ? userSettings.exploring_new_db_count
+            : DEFAULT_USER_SETTINGS.exploring_new_db_count;
+    }
+
+    function getEffectiveExploringCardsPerDb() {
+        return (Number.isInteger(userSettings.exploring_new_cards_per_db) && userSettings.exploring_new_cards_per_db >= 1)
+            ? userSettings.exploring_new_cards_per_db
+            : DEFAULT_USER_SETTINGS.exploring_new_cards_per_db;
+    }
+
+    function isSpecialChallengeActive() {
+        return isDailyChallengeActive || isExploringNewActive;
+    }
+
     function estimateChunkSize(hardWordsLimit) {
         const newLimit = getEffectiveNewLimit();
         const reviewLimit = Math.max(0, (hardWordsLimit * 2) - newLimit);
@@ -414,7 +440,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
             const { data, error } = await supabase
                 .from('user_settings')
-                .select('winning_streak, level_1_days, level_2_days, level_3_days, level_4_days, level_5_days, level_6_days, daily_challenge_limit, new_cards_limit')
+                .select('winning_streak, level_1_days, level_2_days, level_3_days, level_4_days, level_5_days, level_6_days, daily_challenge_limit, new_cards_limit, exploring_new_db_count, exploring_new_cards_per_db')
                 .eq('user_id', currentUser.id)
                 .maybeSingle();
 
@@ -434,7 +460,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                         : DEFAULT_USER_SETTINGS.daily_challenge_limit,
                     new_cards_limit: (Number.isInteger(data.new_cards_limit) && data.new_cards_limit >= 0)
                         ? data.new_cards_limit
-                        : DEFAULT_USER_SETTINGS.new_cards_limit
+                        : DEFAULT_USER_SETTINGS.new_cards_limit,
+                    exploring_new_db_count: (Number.isInteger(data.exploring_new_db_count) && data.exploring_new_db_count >= 1)
+                        ? data.exploring_new_db_count
+                        : DEFAULT_USER_SETTINGS.exploring_new_db_count,
+                    exploring_new_cards_per_db: (Number.isInteger(data.exploring_new_cards_per_db) && data.exploring_new_cards_per_db >= 1)
+                        ? data.exploring_new_cards_per_db
+                        : DEFAULT_USER_SETTINGS.exploring_new_cards_per_db
                 };
             } else {
                 userSettings = { ...DEFAULT_USER_SETTINGS };
@@ -450,6 +482,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         settingsWinningStreak.value = userSettings.winning_streak;
         settingsDailyChallengeLimit.value = getEffectiveDailyChallengeLimit();
         settingsNewCardsLimit.value = getEffectiveNewLimit();
+        settingsExploringDbCount.value = getEffectiveExploringDbCount();
+        settingsExploringCardsPerDb.value = getEffectiveExploringCardsPerDb();
         settingsLevelInputs[1].value = userSettings.level_1_days;
         settingsLevelInputs[2].value = userSettings.level_2_days;
         settingsLevelInputs[3].value = userSettings.level_3_days;
@@ -489,6 +523,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         const winningStreak = parseInt(settingsWinningStreak.value, 10);
         const dailyChallengeLimit = parseInt(settingsDailyChallengeLimit.value, 10);
         const newCardsLimit = parseInt(settingsNewCardsLimit.value, 10);
+        const exploringDbCount = parseInt(settingsExploringDbCount.value, 10);
+        const exploringCardsPerDb = parseInt(settingsExploringCardsPerDb.value, 10);
         const l1 = parseInt(settingsLevelInputs[1].value, 10);
         const l2 = parseInt(settingsLevelInputs[2].value, 10);
         const l3 = parseInt(settingsLevelInputs[3].value, 10);
@@ -511,6 +547,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             settingsStatus.style.color = 'var(--btn-fail-bg)';
             return;
         }
+        if (Number.isNaN(exploringDbCount) || exploringDbCount < 1 || exploringDbCount > 50) {
+            settingsStatus.textContent = 'Exploring New DBs must be between 1 and 50.';
+            settingsStatus.style.color = 'var(--btn-fail-bg)';
+            return;
+        }
+        if (Number.isNaN(exploringCardsPerDb) || exploringCardsPerDb < 1 || exploringCardsPerDb > 100) {
+            settingsStatus.textContent = 'Exploring Cards/DB must be between 1 and 100.';
+            settingsStatus.style.color = 'var(--btn-fail-bg)';
+            return;
+        }
         if ([l1, l2, l3, l4, l5, l6].some(v => Number.isNaN(v) || v < 0)) {
             settingsStatus.textContent = 'All level day intervals must be 0 or greater.';
             settingsStatus.style.color = 'var(--btn-fail-bg)';
@@ -519,8 +565,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const prevDailyLimit = getEffectiveDailyChallengeLimit();
         const prevNewLimit = getEffectiveNewLimit();
+        const prevExploringDbCount = getEffectiveExploringDbCount();
+        const prevExploringCardsPerDb = getEffectiveExploringCardsPerDb();
         const dailyLimitChanged = (dailyChallengeLimit !== prevDailyLimit);
         const newLimitChanged = (newCardsLimit !== prevNewLimit);
+        const exploringChanged = (exploringDbCount !== prevExploringDbCount) || (exploringCardsPerDb !== prevExploringCardsPerDb);
 
         btnSettingsSave.disabled = true;
         settingsStatus.textContent = 'Saving settings to Supabase...';
@@ -538,6 +587,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 level_6_days: l6,
                 daily_challenge_limit: dailyChallengeLimit,
                 new_cards_limit: newCardsLimit,
+                exploring_new_db_count: exploringDbCount,
+                exploring_new_cards_per_db: exploringCardsPerDb,
                 updated_at: new Date().toISOString()
             };
 
@@ -556,20 +607,30 @@ document.addEventListener('DOMContentLoaded', async () => {
                 level_5_days: l5,
                 level_6_days: l6,
                 daily_challenge_limit: dailyChallengeLimit,
-                new_cards_limit: newCardsLimit
+                new_cards_limit: newCardsLimit,
+                exploring_new_db_count: exploringDbCount,
+                exploring_new_cards_per_db: exploringCardsPerDb
             };
 
+            const regenLabels = [];
             if (dailyLimitChanged) {
                 settingsStatus.textContent = `Regenerating ${dailyChallengeLimit} Daily Challenge cards...`;
                 await regenerateDailyChallengeForToday(dailyChallengeLimit);
-            } else if (newLimitChanged) {
+                regenLabels.push('Daily Challenge');
+            }
+            if (exploringChanged) {
+                settingsStatus.textContent = `Regenerating Exploring New (${exploringDbCount} DBs x ${exploringCardsPerDb})...`;
+                await regenerateExploringNewForToday(exploringDbCount, exploringCardsPerDb);
+                regenLabels.push('Exploring New');
+            }
+            if (!dailyLimitChanged && !exploringChanged && newLimitChanged) {
                 renderDeckList();
             }
 
             closeSettingsModal();
             showToast(
-                dailyLimitChanged
-                    ? `Settings saved & Daily Challenge regenerated (${dailyChallengeLimit} cards).`
+                regenLabels.length > 0
+                    ? `Settings saved & ${regenLabels.join(' + ')} regenerated.`
                     : 'Settings saved to Supabase.',
                 'success'
             );
@@ -850,34 +911,37 @@ document.addEventListener('DOMContentLoaded', async () => {
                     sumDueNew += item.dueNew;
                     sumDueOld += item.dueOld;
 
+                    const fullName = String(item.deck_name || '');
                     const tr = document.createElement('tr');
                     const tdName = document.createElement('td');
-                    tdName.textContent = item.deck_name;
+                    tdName.className = 'obs-db-col';
+                    tdName.textContent = fullName.length > 20 ? fullName.slice(0, 20) : fullName;
+                    tdName.title = fullName;
                     tdName.style.fontWeight = '600';
-
-                    const tdTotal = document.createElement('td');
-                    tdTotal.className = 'num-col';
-                    tdTotal.textContent = item.total;
-
-                    const tdNew = document.createElement('td');
-                    tdNew.className = 'num-col';
-                    tdNew.textContent = item.dueNew;
 
                     const tdOld = document.createElement('td');
                     tdOld.className = 'num-col';
                     tdOld.textContent = item.dueOld;
 
-                    tr.append(tdName, tdTotal, tdNew, tdOld);
+                    const tdNew = document.createElement('td');
+                    tdNew.className = 'num-col';
+                    tdNew.textContent = item.dueNew;
+
+                    const tdTotal = document.createElement('td');
+                    tdTotal.className = 'num-col';
+                    tdTotal.textContent = item.total;
+
+                    tr.append(tdName, tdOld, tdNew, tdTotal);
                     obsDeckSummaryBody.appendChild(tr);
                 });
 
                 const totalTr = document.createElement('tr');
                 totalTr.className = 'today-row';
                 totalTr.innerHTML = `
-                    <td>Total (${deckSummaries.length} ${deckSummaries.length === 1 ? 'Database' : 'Databases'})</td>
-                    <td class="num-col">${sumTotal}</td>
-                    <td class="num-col">${sumDueNew}</td>
+                    <td class="obs-db-col">Total (${deckSummaries.length} ${deckSummaries.length === 1 ? 'DB' : 'DBs'})</td>
                     <td class="num-col">${sumDueOld}</td>
+                    <td class="num-col">${sumDueNew}</td>
+                    <td class="num-col">${sumTotal}</td>
                 `;
                 obsDeckSummaryBody.appendChild(totalTr);
             }
@@ -1058,7 +1122,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             });
 
-            await fetchDailyChallengeState();
+            await Promise.all([
+                fetchDailyChallengeState(),
+                fetchExploringNewState()
+            ]);
             renderDeckList();
             if (manageDecksModal.style.display === 'flex') {
                 populateManageDeckSelect(manageDeckSelect.value);
@@ -1241,8 +1308,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         const customDecks = availableDecks.filter(d => d.isCustom);
         const builtInDecksList = availableDecks.filter(d => !d.isCustom);
 
-        function createDailyChallengeCard() {
-            const isChecked = previouslyCheckedIds.has(DAILY_CHALLENGE_ID);
+        function createSpecialModeCard({ id, title, fileTag, stateObj, defaultTotal, tagText, tagTitle }) {
+            const isChecked = previouslyCheckedIds.has(id);
             const todayStr = getLocalDate();
 
             const card = document.createElement('div');
@@ -1254,10 +1321,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
             checkbox.className = 'deck-checkbox';
-            checkbox.id = `chk-${DAILY_CHALLENGE_ID}`;
-            checkbox.value = DAILY_CHALLENGE_ID;
-            checkbox.dataset.name = 'Daily Challenge';
-            checkbox.dataset.file = 'daily_challenge';
+            checkbox.id = `chk-${id}`;
+            checkbox.value = id;
+            checkbox.dataset.name = title;
+            checkbox.dataset.file = fileTag;
             checkbox.checked = isChecked;
 
             const titleInline = document.createElement('div');
@@ -1265,16 +1332,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const titleSpan = document.createElement('span');
             titleSpan.className = 'deck-card-title';
-            titleSpan.textContent = 'Daily Challenge';
+            titleSpan.textContent = title;
             titleInline.appendChild(titleSpan);
 
-            const dailyLimit = getEffectiveDailyChallengeLimit();
-            const hardHalf = Math.ceil(dailyLimit / 2);
-            const highHalf = dailyLimit - hardHalf;
-
             const statusBadge = document.createElement('span');
-            if (dailyChallengeState && dailyChallengeState.date === todayStr && dailyChallengeState.selectedIds.length > 0) {
-                const remaining = Math.max(0, dailyChallengeState.selectedIds.length - dailyChallengeState.completedIds.length);
+            if (stateObj && stateObj.date === todayStr && stateObj.selectedIds.length > 0) {
+                const remaining = Math.max(0, stateObj.selectedIds.length - stateObj.completedIds.length);
                 if (remaining === 0) {
                     statusBadge.className = 'deck-badge badge-done';
                     statusBadge.textContent = 'Completed';
@@ -1284,7 +1347,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             } else {
                 statusBadge.className = 'deck-badge badge-due';
-                statusBadge.textContent = `${dailyLimit} cards`;
+                statusBadge.textContent = `${defaultTotal} cards`;
             }
             titleInline.appendChild(statusBadge);
 
@@ -1293,8 +1356,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const ruleTag = document.createElement('span');
             ruleTag.className = 'deck-daily-tag';
-            ruleTag.textContent = `${hardHalf} Hard + ${highHalf} High`;
-            ruleTag.title = `Daily Challenge: ${hardHalf} Hard + ${highHalf} High-Level cards/day (Weight = Overdue Days * 2 - Score)`;
+            ruleTag.textContent = tagText;
+            ruleTag.title = tagTitle;
 
             function syncMutualExclusion() {
                 if (checkbox.checked) {
@@ -1322,6 +1385,35 @@ document.addEventListener('DOMContentLoaded', async () => {
             card.appendChild(leftWrap);
             card.appendChild(ruleTag);
             return card;
+        }
+
+        function createDailyChallengeCard() {
+            const dailyLimit = getEffectiveDailyChallengeLimit();
+            const hardHalf = Math.ceil(dailyLimit / 2);
+            const highHalf = dailyLimit - hardHalf;
+            return createSpecialModeCard({
+                id: DAILY_CHALLENGE_ID,
+                title: 'Daily Challenge',
+                fileTag: 'daily_challenge',
+                stateObj: dailyChallengeState,
+                defaultTotal: dailyLimit,
+                tagText: `${hardHalf} Hard + ${highHalf} High`,
+                tagTitle: `Daily Challenge: ${hardHalf} Hard + ${highHalf} High-Level cards/day (Weight = Overdue Days * 2 - Score)`
+            });
+        }
+
+        function createExploringNewCard() {
+            const dbCount = getEffectiveExploringDbCount();
+            const cardsPerDb = getEffectiveExploringCardsPerDb();
+            return createSpecialModeCard({
+                id: EXPLORING_NEW_ID,
+                title: 'Exploring New',
+                fileTag: 'exploring_new',
+                stateObj: exploringNewState,
+                defaultTotal: dbCount * cardsPerDb,
+                tagText: `${dbCount} DBs x ${cardsPerDb}`,
+                tagTitle: `Exploring New: up to ${cardsPerDb} New cards each from top ${dbCount} Due(New) databases`
+            });
         }
 
         function createDeckCard(deck) {
@@ -1413,14 +1505,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                 updateStartButton();
             });
 
-            function uncheckDailyChallengeIfNeeded() {
+            function uncheckSpecialModesIfNeeded() {
                 if (checkbox.checked) {
-                    const dailyChk = document.getElementById(`chk-${DAILY_CHALLENGE_ID}`);
-                    if (dailyChk && dailyChk.checked) {
-                        dailyChk.checked = false;
-                        const dailyCard = dailyChk.closest('.deck-card');
-                        if (dailyCard) dailyCard.classList.remove('selected');
-                    }
+                    [DAILY_CHALLENGE_ID, EXPLORING_NEW_ID].forEach(specialId => {
+                        const specialChk = document.getElementById(`chk-${specialId}`);
+                        if (specialChk && specialChk.checked) {
+                            specialChk.checked = false;
+                            const specialCard = specialChk.closest('.deck-card');
+                            if (specialCard) specialCard.classList.remove('selected');
+                        }
+                    });
                 }
             }
 
@@ -1430,13 +1524,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (e.target !== checkbox) {
                     checkbox.checked = !checkbox.checked;
                 }
-                uncheckDailyChallengeIfNeeded();
+                uncheckSpecialModesIfNeeded();
                 card.classList.toggle('selected', checkbox.checked);
                 updateStartButton();
             });
 
             checkbox.addEventListener('change', () => {
-                uncheckDailyChallengeIfNeeded();
+                uncheckSpecialModesIfNeeded();
                 card.classList.toggle('selected', checkbox.checked);
                 updateStartButton();
             });
@@ -1449,6 +1543,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const grid = document.createElement('div');
         grid.className = 'deck-grid';
         grid.appendChild(createDailyChallengeCard());
+        grid.appendChild(createExploringNewCard());
         [...customDecks, ...builtInDecksList].forEach(d => grid.appendChild(createDeckCard(d)));
         deckListContainer.appendChild(grid);
 
@@ -1494,6 +1589,27 @@ document.addEventListener('DOMContentLoaded', async () => {
                 stickySummarySub.textContent = `Up to ${dailyLimit} cards (${hardHalf} Hard + ${highHalf} High-Level) across all databases`;
             }
             setStartButtonContent('Start Daily Challenge', false);
+            return;
+        }
+
+        const exploringChk = Array.from(checkboxes).find(chk => chk.value === EXPLORING_NEW_ID);
+        if (exploringChk) {
+            const todayStr = getLocalDate();
+            const dbCount = getEffectiveExploringDbCount();
+            const cardsPerDb = getEffectiveExploringCardsPerDb();
+            if (stickySummaryTitle) stickySummaryTitle.textContent = 'Exploring New Selected';
+            if (exploringNewState && exploringNewState.date === todayStr && exploringNewState.selectedIds.length > 0) {
+                const total = exploringNewState.selectedIds.length;
+                const remaining = Math.max(0, total - exploringNewState.completedIds.length);
+                if (stickySummarySub) {
+                    stickySummarySub.textContent = remaining === 0
+                        ? `All ${total} New cards completed for today`
+                        : `${remaining} of ${total} New cards remaining today (${dbCount} DBs x ${cardsPerDb})`;
+                }
+            } else if (stickySummarySub) {
+                stickySummarySub.textContent = `Up to ${dbCount * cardsPerDb} New cards (${cardsPerDb}/DB from top ${dbCount} Due(New) DBs)`;
+            }
+            setStartButtonContent('Start Exploring New', false);
             return;
         }
 
@@ -2090,49 +2206,89 @@ document.addEventListener('DOMContentLoaded', async () => {
         return finalQueue;
     }
 
-    // --- Daily Challenge State & Selection ---
-    async function fetchDailyChallengeState(strict = false) {
+    // --- Daily Challenge & Exploring New State / Selection ---
+    const SPECIAL_MODES = {
+        daily: {
+            table: 'daily_challenge_state',
+            label: 'Daily Challenge',
+            emptyMsg: 'No Hard or High-Level cards available for Daily Challenge yet. Study some New cards first.',
+            emptyCloud: 'No eligible cards for Daily Challenge.',
+            completeText: 'Daily Challenge complete for today!',
+            getState: () => dailyChallengeState,
+            setState: (val) => { dailyChallengeState = val; },
+            getSyncChain: () => dailyChallengeSyncChain,
+            setSyncChain: (p) => { dailyChallengeSyncChain = p; },
+            isActive: () => isDailyChallengeActive,
+            setActive: (flag) => { isDailyChallengeActive = flag; }
+        },
+        exploring: {
+            table: 'exploring_new_state',
+            label: 'Exploring New',
+            emptyMsg: 'No New cards available for Exploring New across your databases.',
+            emptyCloud: 'No eligible New cards for Exploring New.',
+            completeText: 'Exploring New complete for today!',
+            getState: () => exploringNewState,
+            setState: (val) => { exploringNewState = val; },
+            getSyncChain: () => exploringNewSyncChain,
+            setSyncChain: (p) => { exploringNewSyncChain = p; },
+            isActive: () => isExploringNewActive,
+            setActive: (flag) => { isExploringNewActive = flag; }
+        }
+    };
+
+    async function fetchSpecialState(modeKey, strict = false) {
+        const cfg = SPECIAL_MODES[modeKey];
         if (!currentUser) {
-            dailyChallengeState = null;
+            cfg.setState(null);
             return null;
         }
         try {
             const { data, error } = await supabase
-                .from('daily_challenge_state')
+                .from(cfg.table)
                 .select('challenge_date,selected_card_ids,completed_card_ids')
                 .eq('user_id', currentUser.id)
                 .maybeSingle();
 
             if (error) {
                 if (strict) {
-                    throw new Error(`Daily Challenge table unavailable (${error.message}). Please run the Supabase SQL setup first.`);
+                    throw new Error(`${cfg.label} table unavailable (${error.message}). Please run the Supabase SQL setup first.`);
                 }
-                console.warn('Daily challenge state fetch warning:', error.message);
-                dailyChallengeState = null;
+                console.warn(`${cfg.label} state fetch warning:`, error.message);
+                cfg.setState(null);
                 return null;
             }
             if (!data) {
-                dailyChallengeState = null;
+                cfg.setState(null);
                 return null;
             }
-            dailyChallengeState = {
+            const parsed = {
                 date: String(data.challenge_date || ''),
                 selectedIds: Array.isArray(data.selected_card_ids) ? data.selected_card_ids : [],
                 completedIds: Array.isArray(data.completed_card_ids) ? data.completed_card_ids : []
             };
-            return dailyChallengeState;
+            cfg.setState(parsed);
+            return parsed;
         } catch (err) {
             if (strict) throw err;
-            console.warn('Daily challenge state error:', err);
-            dailyChallengeState = null;
+            console.warn(`${cfg.label} state error:`, err);
+            cfg.setState(null);
             return null;
         }
     }
 
-    async function persistDailyChallengeState(stateObj) {
+    function fetchDailyChallengeState(strict = false) {
+        return fetchSpecialState('daily', strict);
+    }
+
+    function fetchExploringNewState(strict = false) {
+        return fetchSpecialState('exploring', strict);
+    }
+
+    async function persistSpecialState(modeKey, stateObj) {
         if (!currentUser || !stateObj) return;
+        const cfg = SPECIAL_MODES[modeKey];
         const { error } = await supabase
-            .from('daily_challenge_state')
+            .from(cfg.table)
             .upsert({
                 user_id: currentUser.id,
                 challenge_date: stateObj.date,
@@ -2143,11 +2299,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (error) throw error;
     }
 
-    function queueDailyChallengeSave(stateSnapshot) {
-        dailyChallengeSyncChain = dailyChallengeSyncChain
+    function queueSpecialStateSave(modeKey, stateSnapshot) {
+        const cfg = SPECIAL_MODES[modeKey];
+        const nextChain = cfg.getSyncChain()
             .catch(() => {})
-            .then(() => persistDailyChallengeState(stateSnapshot));
-        return dailyChallengeSyncChain;
+            .then(() => persistSpecialState(modeKey, stateSnapshot));
+        cfg.setSyncChain(nextChain);
+        return nextChain;
+    }
+
+    function queueDailyChallengeSave(stateSnapshot) {
+        return queueSpecialStateSave('daily', stateSnapshot);
+    }
+
+    function queueExploringNewSave(stateSnapshot) {
+        return queueSpecialStateSave('exploring', stateSnapshot);
     }
 
     function shuffleArrayInPlace(arr) {
@@ -2264,8 +2430,47 @@ document.addEventListener('DOMContentLoaded', async () => {
         return shuffleArrayInPlace(combined);
     }
 
-    async function regenerateDailyChallengeForToday(targetTotal) {
+    function selectExploringNewCards(allCards, todayStr, dbCountOverride = null, cardsPerDbOverride = null) {
+        const dbCount = (Number.isInteger(dbCountOverride) && dbCountOverride >= 1)
+            ? dbCountOverride
+            : getEffectiveExploringDbCount();
+        const cardsPerDb = (Number.isInteger(cardsPerDbOverride) && cardsPerDbOverride >= 1)
+            ? cardsPerDbOverride
+            : getEffectiveExploringCardsPerDb();
+
+        const newByDeck = new Map();
+        allCards.forEach(raw => {
+            const card = {
+                ...raw,
+                level: Number(raw.level) || 0,
+                score: Number(raw.score) || 0,
+                pass_streak: Number(raw.pass_streak) || 0,
+                new_consecutive: Number(raw.new_consecutive) || 0
+            };
+            const isDueNew = (card.level === 0 && card.score === 0 && (card.next_review || todayStr) <= todayStr);
+            if (!isDueNew) return;
+            if (!newByDeck.has(card.deck_key)) {
+                newByDeck.set(card.deck_key, []);
+            }
+            newByDeck.get(card.deck_key).push(card);
+        });
+
+        const rankedDecks = Array.from(newByDeck.entries())
+            .sort((a, b) => (b[1].length - a[1].length) || String(a[0]).localeCompare(String(b[0])))
+            .slice(0, dbCount);
+
+        const combined = [];
+        rankedDecks.forEach(([, deckNewCards]) => {
+            const picked = shuffleArrayInPlace([...deckNewCards]).slice(0, cardsPerDb);
+            combined.push(...picked);
+        });
+
+        return shuffleArrayInPlace(combined);
+    }
+
+    async function regenerateSpecialModeForToday(modeKey, selectorArgs = []) {
         if (!currentUser) return [];
+        const cfg = SPECIAL_MODES[modeKey];
         const todayStr = getLocalDate();
 
         for (const deck of availableDecks) {
@@ -2275,25 +2480,27 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         const allCards = await fetchAllUserFlashcardsPaginated('id,deck_key,question,answer,level,score,next_review,pass_streak,new_consecutive');
-        const selectedCards = selectDailyChallengeCards(allCards, todayStr, targetTotal);
+        const selectedCards = modeKey === 'daily'
+            ? selectDailyChallengeCards(allCards, todayStr, ...selectorArgs)
+            : selectExploringNewCards(allCards, todayStr, ...selectorArgs);
 
         if (selectedCards.length === 0) {
-            await supabase.from('daily_challenge_state').delete().eq('user_id', currentUser.id);
-            dailyChallengeState = null;
+            await supabase.from(cfg.table).delete().eq('user_id', currentUser.id);
+            cfg.setState(null);
         } else {
             const freshState = {
                 date: todayStr,
                 selectedIds: selectedCards.map(c => c.id),
                 completedIds: []
             };
-            await queueDailyChallengeSave({ ...freshState });
-            dailyChallengeState = freshState;
+            await queueSpecialStateSave(modeKey, { ...freshState });
+            cfg.setState(freshState);
         }
 
         renderDeckList();
 
-        if (isDailyChallengeActive) {
-            combinedDueQueue = selectedCards;
+        if (cfg.isActive()) {
+            combinedDueQueue = shuffleArrayInPlace([...selectedCards]);
             recentCardTracker = [];
             chunkInitialCount = selectedCards.length;
             globalTotalCards = selectedCards.length;
@@ -2304,16 +2511,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         return selectedCards;
     }
 
-    async function startDailyChallengeSession() {
+    function regenerateDailyChallengeForToday(targetTotal) {
+        return regenerateSpecialModeForToday('daily', [targetTotal]);
+    }
+
+    function regenerateExploringNewForToday(dbCount, cardsPerDb) {
+        return regenerateSpecialModeForToday('exploring', [dbCount, cardsPerDb]);
+    }
+
+    async function startSpecialChallengeSession(modeKey) {
         if (!currentUser) return;
+        const cfg = SPECIAL_MODES[modeKey];
 
         startLearningBtn.disabled = true;
-        updateMessage('Preparing Daily Challenge...', 'info-message');
-        setCloudStatus('Preparing Daily Challenge...', 'info-message');
+        updateMessage(`Preparing ${cfg.label}...`, 'info-message');
+        setCloudStatus(`Preparing ${cfg.label}...`, 'info-message');
 
         try {
             await fetchUserSettings();
-            const existingState = await fetchDailyChallengeState(true);
+            const existingState = await fetchSpecialState(modeKey, true);
             const todayStr = getLocalDate();
 
             let queueCards = [];
@@ -2349,7 +2565,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             selectedIds: validSelectedIds,
                             completedIds: validCompletedIds
                         };
-                        await queueDailyChallengeSave({ ...activeState });
+                        await queueSpecialStateSave(modeKey, { ...activeState });
                     }
                     const completedSet = new Set(activeState.completedIds);
                     queueCards = activeState.selectedIds
@@ -2366,11 +2582,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
 
                 const allCards = await fetchAllUserFlashcardsPaginated('id,deck_key,question,answer,level,score,next_review,pass_streak,new_consecutive');
-                const selectedCards = selectDailyChallengeCards(allCards, todayStr);
+                const selectedCards = modeKey === 'daily'
+                    ? selectDailyChallengeCards(allCards, todayStr)
+                    : selectExploringNewCards(allCards, todayStr);
 
                 if (selectedCards.length === 0) {
-                    updateMessage('No Hard or High-Level cards available for Daily Challenge yet. Study some New cards first.', 'info-message');
-                    setCloudStatus('No eligible cards for Daily Challenge.', 'info-message');
+                    updateMessage(cfg.emptyMsg, 'info-message');
+                    setCloudStatus(cfg.emptyCloud, 'info-message');
                     startLearningBtn.disabled = false;
                     return;
                 }
@@ -2380,11 +2598,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                     selectedIds: selectedCards.map(c => c.id),
                     completedIds: []
                 };
-                await queueDailyChallengeSave({ ...activeState });
+                await queueSpecialStateSave(modeKey, { ...activeState });
                 queueCards = selectedCards;
             }
 
-            dailyChallengeState = activeState;
+            cfg.setState(activeState);
             await computeObservationSnapshotAndDecks();
 
             modalDeckSelect.innerHTML = '';
@@ -2396,18 +2614,19 @@ document.addEventListener('DOMContentLoaded', async () => {
                 modalDeckSelect.appendChild(opt);
             });
 
-            isDailyChallengeActive = true;
+            isDailyChallengeActive = (modeKey === 'daily');
+            isExploringNewActive = (modeKey === 'exploring');
             selectedDecks = [];
             combinedDueQueue = shuffleArrayInPlace(queueCards);
             recentCardTracker = [];
-            chunkInitialCount = dailyChallengeState.selectedIds.length;
-            globalTotalCards = dailyChallengeState.selectedIds.length;
+            chunkInitialCount = activeState.selectedIds.length;
+            globalTotalCards = activeState.selectedIds.length;
             globalTotalDue = combinedDueQueue.length;
 
             if (combinedDueQueue.length === 0) {
-                setCloudStatus('Daily Challenge complete for today!', 'success-message');
+                setCloudStatus(cfg.completeText, 'success-message');
             } else {
-                setCloudStatus(`Daily Challenge active (${combinedDueQueue.length} remaining today).`, 'success-message');
+                setCloudStatus(`${cfg.label} active (${combinedDueQueue.length} remaining today).`, 'success-message');
             }
 
             updateBoard();
@@ -2417,8 +2636,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             document.body.classList.add('player-active');
             nextCard();
         } catch (error) {
-            updateMessage(`Failed to initialize Daily Challenge: ${error.message}`, 'error-message');
-            setCloudStatus(`Daily Challenge Error: ${error.message}`, 'error-message');
+            updateMessage(`Failed to initialize ${cfg.label}: ${error.message}`, 'error-message');
+            setCloudStatus(`${cfg.label} Error: ${error.message}`, 'error-message');
             startLearningBtn.disabled = false;
         }
     }
@@ -2427,9 +2646,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!currentUser) return;
 
         isDailyChallengeActive = false;
+        isExploringNewActive = false;
         const checkboxes = deckListContainer.querySelectorAll('input[type="checkbox"]:checked');
-        if (Array.from(checkboxes).some(chk => chk.value === DAILY_CHALLENGE_ID)) {
-            await startDailyChallengeSession();
+        const checkedValues = Array.from(checkboxes).map(chk => chk.value);
+        if (checkedValues.includes(DAILY_CHALLENGE_ID)) {
+            await startSpecialChallengeSession('daily');
+            return;
+        }
+        if (checkedValues.includes(EXPLORING_NEW_ID)) {
+            await startSpecialChallengeSession('exploring');
             return;
         }
 
@@ -2690,6 +2915,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     backBtn.addEventListener('click', async () => {
         isDailyChallengeActive = false;
+        isExploringNewActive = false;
         document.body.classList.remove('player-active');
         playerPage.style.display = 'none';
         setupPage.style.display = 'block';
@@ -2697,7 +2923,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (pendingSaves.length > 0) {
             await Promise.allSettled(pendingSaves);
         }
-        await Promise.allSettled([observationSyncChain, dailyChallengeSyncChain]);
+        await Promise.allSettled([observationSyncChain, dailyChallengeSyncChain, exploringNewSyncChain]);
         fetchUserDecks();
         if (!observationState || observationState.date !== getLocalDate()) {
             syncTodayObservationSnapshotQuietly();
@@ -2976,23 +3202,27 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         if (dueReduced) {
-            if (dailyChallengeState && dailyChallengeState.date === todayStr) {
-                if (dailyChallengeState.selectedIds.includes(changedCard.id) &&
-                    !dailyChallengeState.completedIds.includes(changedCard.id)) {
-                    dailyChallengeState.completedIds.push(changedCard.id);
-                    const dcPromise = queueDailyChallengeSave({
-                        date: dailyChallengeState.date,
-                        selectedIds: [...dailyChallengeState.selectedIds],
-                        completedIds: [...dailyChallengeState.completedIds]
-                    }).catch(err => {
-                        console.warn('Daily challenge progress save warning:', err);
-                    });
-                    pendingSaves.push(dcPromise);
-                    dcPromise.finally(() => {
-                        pendingSaves = pendingSaves.filter(p => p !== dcPromise);
-                    });
+            Object.keys(SPECIAL_MODES).forEach(modeKey => {
+                const cfg = SPECIAL_MODES[modeKey];
+                const stateObj = cfg.getState();
+                if (stateObj && stateObj.date === todayStr) {
+                    if (stateObj.selectedIds.includes(changedCard.id) &&
+                        !stateObj.completedIds.includes(changedCard.id)) {
+                        stateObj.completedIds.push(changedCard.id);
+                        const saveModePromise = queueSpecialStateSave(modeKey, {
+                            date: stateObj.date,
+                            selectedIds: [...stateObj.selectedIds],
+                            completedIds: [...stateObj.completedIds]
+                        }).catch(err => {
+                            console.warn(`${cfg.label} progress save warning:`, err);
+                        });
+                        pendingSaves.push(saveModePromise);
+                        saveModePromise.finally(() => {
+                            pendingSaves = pendingSaves.filter(p => p !== saveModePromise);
+                        });
+                    }
                 }
-            }
+            });
         }
         try {
             await savePromise;
@@ -3024,20 +3254,24 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             combinedDueQueue = combinedDueQueue.filter(c => c.id !== deletedId);
             globalTotalCards = Math.max(0, globalTotalCards - 1);
-            if (wasDueToday || isDailyChallengeActive) {
+            if (wasDueToday || isSpecialChallengeActive()) {
                 globalTotalDue = Math.max(0, globalTotalDue - 1);
             }
-            if (dailyChallengeState && dailyChallengeState.selectedIds.includes(deletedId)) {
-                dailyChallengeState.selectedIds = dailyChallengeState.selectedIds.filter(id => id !== deletedId);
-                dailyChallengeState.completedIds = dailyChallengeState.completedIds.filter(id => id !== deletedId);
-                queueDailyChallengeSave({
-                    date: dailyChallengeState.date,
-                    selectedIds: [...dailyChallengeState.selectedIds],
-                    completedIds: [...dailyChallengeState.completedIds]
-                }).catch(err => {
-                    console.warn('Daily challenge delete sync warning:', err);
-                });
-            }
+            Object.keys(SPECIAL_MODES).forEach(modeKey => {
+                const cfg = SPECIAL_MODES[modeKey];
+                const stateObj = cfg.getState();
+                if (stateObj && stateObj.selectedIds.includes(deletedId)) {
+                    stateObj.selectedIds = stateObj.selectedIds.filter(id => id !== deletedId);
+                    stateObj.completedIds = stateObj.completedIds.filter(id => id !== deletedId);
+                    queueSpecialStateSave(modeKey, {
+                        date: stateObj.date,
+                        selectedIds: [...stateObj.selectedIds],
+                        completedIds: [...stateObj.completedIds]
+                    }).catch(err => {
+                        console.warn(`${cfg.label} delete sync warning:`, err);
+                    });
+                }
+            });
             updateBoard();
             nextCard();
             setCloudStatus('Card deleted from cloud.', 'success-message');
@@ -3068,7 +3302,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 showAnswerBtn.style.display = 'none';
                 deleteBtn.style.display = 'none';
 
-                if (globalTotalCards > 0 && !isDailyChallengeActive) {
+                if (globalTotalCards > 0 && !isSpecialChallengeActive()) {
                     loadMoreBtn.style.display = 'inline-flex';
                 }
                 return;
@@ -3167,7 +3401,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             ctx.fillText(
                 globalTotalCards === 0
                     ? 'Setup Required!'
-                    : (isDailyChallengeActive ? 'Daily Challenge complete for today!' : 'Session chunk complete!'),
+                    : isDailyChallengeActive
+                        ? 'Daily Challenge complete for today!'
+                        : isExploringNewActive
+                            ? 'Exploring New complete for today!'
+                            : 'Session chunk complete!',
                 canvas.width / 2,
                 canvas.height / 2
             );
@@ -3241,7 +3479,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('export-btn').onclick = async () => {
         const btn = document.getElementById('export-btn');
         const labelSpan = btn.querySelector('span');
-        const decksToExport = isDailyChallengeActive
+        const decksToExport = isSpecialChallengeActive()
             ? availableDecks.filter(d => d.file === 'personal')
             : selectedDecks;
         if (decksToExport.length === 0) return;

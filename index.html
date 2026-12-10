@@ -963,6 +963,12 @@
             gap: 8px;
             margin-top: 6px;
         }
+        .settings-modal-content .settings-grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+            margin-top: 6px;
+        }
         .settings-modal-content .settings-field {
             padding: 6px 8px;
             gap: 3px;
@@ -1034,6 +1040,15 @@
             color: var(--text-secondary);
             font-weight: 600;
             font-size: 0.8rem;
+        }
+        table.obs-deck-table th.obs-db-col,
+        table.obs-deck-table td.obs-db-col {
+            width: 22ch;
+            min-width: 22ch;
+            max-width: 22ch;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
         table.obs-table tbody tr:last-child td {
             border-bottom: none;
@@ -1109,6 +1124,7 @@
             .settings-grid { grid-template-columns: 1fr; }
             .settings-modal-content { padding: 12px 12px; }
             .settings-modal-content .settings-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+            .settings-modal-content .settings-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
             .settings-modal-content .settings-field { padding: 5px 6px; }
             .settings-modal-content .settings-field label { font-size: 0.68rem; }
             .settings-modal-content .settings-field input { padding: 3px 5px; font-size: 0.78rem; height: 26px; }
@@ -1408,6 +1424,17 @@
                 </div>
             </div>
 
+            <div class="settings-grid-2">
+                <div class="settings-field">
+                    <label for="settings-exploring-db-count">Exploring New DBs</label>
+                    <input type="number" id="settings-exploring-db-count" min="1" max="50" value="3">
+                </div>
+                <div class="settings-field">
+                    <label for="settings-exploring-cards-per-db">Exploring Cards/DB</label>
+                    <input type="number" id="settings-exploring-cards-per-db" min="1" max="100" value="10">
+                </div>
+            </div>
+
             <div class="settings-section-label">Level-wise Add Days (SRS Interval)</div>
             <div class="settings-grid">
                 <div class="settings-field">
@@ -1476,13 +1503,13 @@
             </div>
 
             <div class="obs-table-wrap">
-                <table class="obs-table">
+                <table class="obs-table obs-deck-table">
                     <thead>
                         <tr>
-                            <th>Database</th>
-                            <th class="num-col">Total Cards</th>
-                            <th class="num-col">Due Today (New)</th>
-                            <th class="num-col">Due Today (Old)</th>
+                            <th class="obs-db-col">Database</th>
+                            <th class="num-col">Due(Old)</th>
+                            <th class="num-col">Due(New)</th>
+                            <th class="num-col">Total</th>
                         </tr>
                     </thead>
                     <tbody id="obs-deck-summary-body">
@@ -1609,6 +1636,6 @@
 
     <div id="toast-container" aria-live="polite"></div>
 
-    <script type="module" src="./app.js?v=20261213"></script>
+    <script type="module" src="./app.js?v=20261215"></script>
 </body>
 </html>

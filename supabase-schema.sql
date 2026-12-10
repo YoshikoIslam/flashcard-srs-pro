@@ -69,6 +69,8 @@ create table if not exists public.user_settings (
   level_6_days integer not null default 20 check (level_6_days >= 0),
   daily_challenge_limit integer not null default 100 check (daily_challenge_limit >= 1 and daily_challenge_limit <= 500),
   new_cards_limit integer not null default 5 check (new_cards_limit >= 0 and new_cards_limit <= 200),
+  exploring_new_db_count integer not null default 3 check (exploring_new_db_count >= 1 and exploring_new_db_count <= 50),
+  exploring_new_cards_per_db integer not null default 10 check (exploring_new_cards_per_db >= 1 and exploring_new_cards_per_db <= 100),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -78,6 +80,12 @@ alter table public.user_settings
 
 alter table public.user_settings
   add column if not exists new_cards_limit integer not null default 5 check (new_cards_limit >= 0 and new_cards_limit <= 200);
+
+alter table public.user_settings
+  add column if not exists exploring_new_db_count integer not null default 3 check (exploring_new_db_count >= 1 and exploring_new_db_count <= 50);
+
+alter table public.user_settings
+  add column if not exists exploring_new_cards_per_db integer not null default 10 check (exploring_new_cards_per_db >= 1 and exploring_new_cards_per_db <= 100);
 
 alter table public.user_settings enable row level security;
 
@@ -149,6 +157,32 @@ grant select, insert, update, delete on table public.daily_challenge_state to au
 drop policy if exists "Users manage their own daily challenge state" on public.daily_challenge_state;
 create policy "Users manage their own daily challenge state"
   on public.daily_challenge_state
+  for all
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+-- 6. Exploring New State (Stores daily New-card selection across top Due(New) databases and same-day progress)
+create table if not exists public.exploring_new_state (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null unique references auth.users(id) on delete cascade,
+  challenge_date date not null,
+  selected_card_ids jsonb not null default '[]'::jsonb,
+  completed_card_ids jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_exploring_new_state_user_date
+  on public.exploring_new_state (user_id, challenge_date desc);
+
+alter table public.exploring_new_state enable row level security;
+revoke all on table public.exploring_new_state from anon, authenticated;
+grant select, insert, update, delete on table public.exploring_new_state to authenticated;
+
+drop policy if exists "Users manage their own exploring new state" on public.exploring_new_state;
+create policy "Users manage their own exploring new state"
+  on public.exploring_new_state
   for all
   to authenticated
   using ((select auth.uid()) = user_id)
