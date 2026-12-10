@@ -92,6 +92,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const menuSettingsBtn = document.getElementById('menu-settings-btn');
     const menuObservationBtn = document.getElementById('menu-observation-btn');
     const menuExportScoreBtn = document.getElementById('menu-export-score-btn');
+    const menuExportAllBtn = document.getElementById('menu-export-all-btn');
 
     // Setup Page Elements
     const setupPage = document.getElementById('setup-page');
@@ -3345,6 +3346,147 @@ document.addEventListener('DOMContentLoaded', async () => {
         closeCornerMenu();
         openExportScoreModal();
     });
+
+    async function exportAllDatabasesToTxt() {
+        if (!currentUser || menuExportAllBtn.disabled) return;
+        menuExportAllBtn.disabled = true;
+        closeCornerMenu();
+        showToast('Preparing all databases export...', 'info');
+
+        try {
+            const todayStr = getLocalDate();
+
+            const { data: userDecks, error: deckErr } = await supabase
+                .from('user_decks')
+                .select('deck_key, deck_name')
+                .eq('user_id', currentUser.id);
+            if (deckErr) throw deckErr;
+
+            const cloudCards = await fetchAllUserFlashcardsPaginated('id,deck_key,question,answer,level,score,next_review,pass_streak,new_consecutive');
+            const cardsByDeckMap = new Map();
+            cloudCards.forEach(card => {
+                if (!cardsByDeckMap.has(card.deck_key)) {
+                    cardsByDeckMap.set(card.deck_key, []);
+                }
+                cardsByDeckMap.get(card.deck_key).push(card);
+            });
+
+            let builtInCatalogue = [];
+            try {
+                const catRes = await fetch('./data/decks.json', { cache: 'no-store' });
+                if (catRes.ok) {
+                    const catJson = await catRes.json();
+                    if (Array.isArray(catJson.decks)) builtInCatalogue = catJson.decks;
+                }
+            } catch (catErr) {
+                console.warn('Built-in catalogue fetch warning during full export:', catErr);
+            }
+
+            const userDeckNameMap = new Map((userDecks || []).map(ud => [ud.deck_key, ud.deck_name]));
+            const builtInIdSet = new Set(builtInCatalogue.map(bd => bd.id));
+            const handledKeys = new Set();
+            const exportEntries = [];
+
+            // 1. Default / Built-in Databases (cloud copy if imported, otherwise fetched from data file)
+            for (const bd of builtInCatalogue) {
+                handledKeys.add(bd.id);
+                const hasCloud = userDeckNameMap.has(bd.id) || cardsByDeckMap.has(bd.id);
+                let cards = [];
+                if (hasCloud) {
+                    cards = cardsByDeckMap.get(bd.id) || [];
+                } else if (bd.file) {
+                    const fileRes = await fetch(bd.file, { cache: 'no-store' });
+                    if (fileRes.ok) {
+                        const rawText = await fileRes.text();
+                        cards = parseCreationText(rawText).parsed;
+                    }
+                }
+                exportEntries.push({
+                    id: bd.id,
+                    name: userDeckNameMap.get(bd.id) || bd.name,
+                    typeLabel: 'Default (Built-in)',
+                    cards
+                });
+            }
+
+            // 2. User Personal & any additional databases stored in user_decks / user_flashcards
+            const extraKeys = new Set([
+                ...userDeckNameMap.keys(),
+                ...cardsByDeckMap.keys()
+            ]);
+            const extraEntries = [];
+            extraKeys.forEach(deckKey => {
+                if (handledKeys.has(deckKey)) return;
+                handledKeys.add(deckKey);
+                const availMatch = availableDecks.find(d => d.id === deckKey);
+                const name = userDeckNameMap.get(deckKey) || (availMatch && availMatch.name) || deckKey;
+                const isCustom = deckKey.startsWith('custom:') || !builtInIdSet.has(deckKey);
+                extraEntries.push({
+                    id: deckKey,
+                    name,
+                    typeLabel: isCustom ? 'Personal' : 'Default (Built-in)',
+                    cards: cardsByDeckMap.get(deckKey) || []
+                });
+            });
+            extraEntries.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+            exportEntries.push(...extraEntries);
+
+            if (exportEntries.length === 0) {
+                showToast('No databases found to export.', 'info');
+                return;
+            }
+
+            const totalCardsAll = exportEntries.reduce((sum, entry) => sum + entry.cards.length, 0);
+            const banner = '#'.repeat(72);
+            const divider = '='.repeat(72);
+
+            const sections = [
+                [
+                    banner,
+                    'FLASHCARD SRS PRO - ALL DATABASES EXPORT',
+                    `Exported Date: ${todayStr}`,
+                    `Total Databases: ${exportEntries.length} | Total Cards: ${totalCardsAll}`,
+                    banner
+                ].join('\n')
+            ];
+
+            exportEntries.forEach((entry, index) => {
+                const header = [
+                    divider,
+                    `DATABASE [${index + 1}/${exportEntries.length}]: ${entry.name}`,
+                    `Type: ${entry.typeLabel} | Key: ${entry.id} | Cards: ${entry.cards.length}`,
+                    divider
+                ].join('\n');
+
+                const body = entry.cards.length > 0
+                    ? entry.cards.map(card =>
+                        `${card.question} > ${card.answer} > ${card.level || 0} > ${card.score || 0} > ${card.next_review || todayStr} > ${card.pass_streak || 0} > ${card.new_consecutive || 0}`
+                    ).join('\n')
+                    : '(No cards in this database)';
+
+                sections.push(`${header}\n${body}`);
+            });
+
+            const content = sections.join('\n\n\n') + '\n';
+            const blob = new Blob([content], { type: 'text/plain;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `flashcard_all_databases_${todayStr}.txt`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+            showToast(`Exported ${exportEntries.length} databases (${totalCardsAll} cards) to .txt.`, 'success');
+        } catch (err) {
+            showToast(`Export failed: ${err.message}`, 'error');
+        } finally {
+            menuExportAllBtn.disabled = false;
+        }
+    }
+
+    if (menuExportAllBtn) {
+        menuExportAllBtn.addEventListener('click', exportAllDatabasesToTxt);
+    }
     btnExportScoreCancel.addEventListener('click', closeExportScoreModal);
     btnExportScoreClose.addEventListener('click', closeExportScoreModal);
 
