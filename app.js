@@ -2397,7 +2397,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             isDailyChallengeActive = true;
             selectedDecks = [];
-            combinedDueQueue = queueCards;
+            combinedDueQueue = shuffleArrayInPlace(queueCards);
             recentCardTracker = [];
             chunkInitialCount = dailyChallengeState.selectedIds.length;
             globalTotalCards = dailyChallengeState.selectedIds.length;
