@@ -1168,6 +1168,49 @@
         .settings-choice-card.selected {
             background-color: var(--accent-soft);
         }
+        .settings-pair-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .settings-pair-cell {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 8px 12px;
+            min-width: 0;
+        }
+        .settings-pair-cell + .settings-pair-cell {
+            border-left: 1px solid var(--border-subtle);
+        }
+        .settings-pair-cell label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .settings-pair-cell input {
+            width: 64px;
+            padding: 4px 6px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            height: 28px;
+            text-align: center;
+            flex-shrink: 0;
+        }
+        .settings-choice-grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .settings-choice-grid-2 .settings-choice-card {
+            border-bottom: none;
+            padding: 8px 12px;
+        }
+        .settings-choice-grid-2 .settings-choice-card + .settings-choice-card {
+            border-left: 1px solid var(--border-subtle);
+        }
         .settings-choice-left {
             display: flex;
             align-items: center;
@@ -1435,7 +1478,7 @@
             .feedback-primary-row button { min-height: 44px; }
             .settings-grid { grid-template-columns: 1fr; }
             .settings-modal-content { flex-direction: column; height: min(92vh, 680px); }
-            .settings-sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border-subtle); padding: 10px 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; flex-shrink: 0; }
+            .settings-sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border-subtle); padding: 10px 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex-shrink: 0; }
             .settings-sidebar-heading { grid-column: 1 / -1; padding: 0 4px 4px; font-size: 1rem; }
             .settings-nav-item { padding: 7px 10px; }
             .settings-nav-sub { display: none; }
@@ -1443,8 +1486,10 @@
             .settings-search-input { max-width: 140px; }
             .settings-main-body { padding: 12px 14px; }
             .settings-row { padding: 10px 12px; flex-wrap: wrap; gap: 8px; }
+            .settings-pair-grid { grid-template-columns: 1fr; }
+            .settings-pair-cell + .settings-pair-cell { border-left: none; border-top: 1px solid var(--border-subtle); }
             .settings-intervals-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px 12px; }
-            .settings-subpanel-grid { grid-template-columns: 1fr; }
+            .settings-subpanel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .settings-exclude-list { grid-template-columns: 1fr; }
             .settings-main-footer { padding: 10px 14px; flex-wrap: wrap; }
             .deck-grid { grid-template-columns: 1fr; }
@@ -1754,23 +1799,14 @@
                 <div class="settings-main-body">
                     <!-- Category 1: Study & SRS -->
                     <div id="settings-view-srs" class="settings-page active">
-                        <div class="settings-group-heading">Streak Targets</div>
                         <div class="settings-card-group">
-                            <div class="settings-row" data-search-terms="winning streak hard old level 0">
-                                <div class="settings-row-info">
-                                    <span class="settings-row-title">Winning Streak</span>
-                                    <span class="settings-row-desc">Hard / Old Level 0 pass target</span>
-                                </div>
-                                <div class="settings-row-control">
+                            <div class="settings-pair-grid">
+                                <div class="settings-pair-cell" data-search-terms="winning streak hard old level 0">
+                                    <label for="settings-winning-streak" title="Hard / Old Level 0 pass target">Winning Streak</label>
                                     <input type="number" id="settings-winning-streak" min="1" max="10" value="2">
                                 </div>
-                            </div>
-                            <div class="settings-row" data-search-terms="new streak rapid card">
-                                <div class="settings-row-info">
-                                    <span class="settings-row-title">New Streak</span>
-                                    <span class="settings-row-desc">New card pass target</span>
-                                </div>
-                                <div class="settings-row-control">
+                                <div class="settings-pair-cell" data-search-terms="new streak rapid card">
+                                    <label for="settings-new-streak" title="New card pass target">New Streak</label>
                                     <input type="number" id="settings-new-streak" min="1" max="10" value="2">
                                 </div>
                             </div>
@@ -1809,53 +1845,43 @@
 
                     <!-- Category 2: Practice & Exploration (Merged Daily Practice + Database Exploration) -->
                     <div id="settings-view-practice" class="settings-page">
-                        <div class="settings-group-heading">Daily Quotas</div>
                         <div class="settings-card-group">
-                            <div class="settings-row" data-search-terms="daily challenge limit">
-                                <div class="settings-row-info">
-                                    <span class="settings-row-title">Daily Challenge Limit</span>
-                                </div>
-                                <div class="settings-row-control">
+                            <div class="settings-pair-grid">
+                                <div class="settings-pair-cell" data-search-terms="daily challenge limit">
+                                    <label for="settings-daily-challenge-limit">Daily Challenge Limit</label>
                                     <input type="number" id="settings-daily-challenge-limit" min="1" max="500" value="100">
                                 </div>
-                            </div>
-                            <div class="settings-row" data-search-terms="new cards limit chunk">
-                                <div class="settings-row-info">
-                                    <span class="settings-row-title">New Cards Limit</span>
-                                </div>
-                                <div class="settings-row-control">
+                                <div class="settings-pair-cell" data-search-terms="new cards limit chunk">
+                                    <label for="settings-new-cards-limit">New Cards Limit</label>
                                     <input type="number" id="settings-new-cards-limit" min="0" max="200" value="5">
                                 </div>
                             </div>
                         </div>
 
-                        <div class="settings-group-heading">Exploring New Method</div>
                         <div class="settings-card-group" data-search-terms="weighted deck top databases exploring new limit">
-                            <div class="settings-choice-card" id="choice-exploring-weighted" role="radio" aria-checked="false" tabindex="0">
-                                <div class="settings-choice-left">
-                                    <span class="settings-choice-check" id="check-exploring-weighted"></span>
-                                    <div class="settings-choice-body">
+                            <div class="settings-choice-grid-2">
+                                <div class="settings-choice-card" id="choice-exploring-weighted" role="radio" aria-checked="false" tabindex="0">
+                                    <div class="settings-choice-left">
+                                        <span class="settings-choice-check" id="check-exploring-weighted"></span>
                                         <span class="settings-choice-title">Weighted Deck</span>
-                                        <span class="settings-choice-desc">Proportional to Due(New), min 1 per DB</span>
+                                    </div>
+                                </div>
+
+                                <div class="settings-choice-card" id="choice-exploring-topdbs" role="radio" aria-checked="true" tabindex="0">
+                                    <div class="settings-choice-left">
+                                        <span class="settings-choice-check" id="check-exploring-topdbs"></span>
+                                        <span class="settings-choice-title">Top Databases</span>
                                     </div>
                                 </div>
                             </div>
-                            <div id="exploring-weighted-fields" class="settings-subpanel" style="display:none;">
+
+                            <div id="exploring-weighted-fields" class="settings-subpanel" style="display:none; border-bottom:none;">
                                 <div class="settings-subpanel-field">
                                     <label for="settings-exploring-weighted-limit">Total Cards Limit</label>
                                     <input type="number" id="settings-exploring-weighted-limit" min="1" max="500" value="30">
                                 </div>
                             </div>
 
-                            <div class="settings-choice-card" id="choice-exploring-topdbs" role="radio" aria-checked="true" tabindex="0">
-                                <div class="settings-choice-left">
-                                    <span class="settings-choice-check" id="check-exploring-topdbs"></span>
-                                    <div class="settings-choice-body">
-                                        <span class="settings-choice-title">Top Databases</span>
-                                        <span class="settings-choice-desc">Fixed cards from top Due(New) DBs</span>
-                                    </div>
-                                </div>
-                            </div>
                             <div id="exploring-topdbs-fields" class="settings-subpanel" style="border-bottom:none;">
                                 <div class="settings-subpanel-grid">
                                     <div class="settings-subpanel-field">
@@ -1870,10 +1896,9 @@
                             </div>
                         </div>
 
-                        <div class="settings-group-heading">Exclude Databases</div>
                         <div class="settings-card-group" data-search-terms="exclude databases filter daily exploring new">
                             <div class="settings-exclude-header">
-                                <span class="settings-row-title" style="font-size:0.8rem;">Skip in Daily Challenge &amp; Exploring New</span>
+                                <span class="settings-row-title" style="font-size:0.8rem;">Exclude Databases</span>
                                 <span id="settings-exclude-count" style="font-size:0.72rem; color:var(--text-secondary);">0 excluded</span>
                             </div>
                             <div id="settings-exclude-db-list" class="settings-exclude-list"></div>
@@ -2079,6 +2104,6 @@
 
     <div id="toast-container" aria-live="polite"></div>
 
-    <script type="module" src="./app.js?v=20270101"></script>
+    <script type="module" src="./app.js?v=20270102"></script>
 </body>
 </html>

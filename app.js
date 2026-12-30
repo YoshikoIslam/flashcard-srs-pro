@@ -733,7 +733,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             pageEntries.forEach(([key, entry]) => {
                 if (!entry.el) return;
                 entry.el.classList.toggle('active', key === currentSettingsPage);
-                entry.el.querySelectorAll('.settings-group-heading, .settings-card-group, .settings-row, .settings-choice-card').forEach(node => {
+                entry.el.querySelectorAll('.settings-group-heading, .settings-card-group, .settings-row, .settings-pair-cell, .settings-choice-card').forEach(node => {
                     node.style.display = '';
                 });
             });
@@ -751,7 +751,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const groups = Array.from(entry.el.querySelectorAll('.settings-card-group'));
             groups.forEach(group => {
                 const groupTerms = String(group.dataset.searchTerms || '').toLowerCase();
-                const rows = Array.from(group.querySelectorAll('.settings-row, .settings-choice-card'));
+                const rows = Array.from(group.querySelectorAll('.settings-row, .settings-pair-cell, .settings-choice-card'));
                 let groupHasMatch = false;
                 if (rows.length > 0 && groupTerms && groupTerms.includes(q)) {
                     groupHasMatch = true;
