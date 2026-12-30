@@ -140,12 +140,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btnSettingsClose = document.getElementById('btn-settings-close');
     const settingsNavItems = Array.from(document.querySelectorAll('.settings-nav-item[data-settings-nav]'));
     const settingsViewSrs = document.getElementById('settings-view-srs');
-    const settingsViewDaily = document.getElementById('settings-view-daily');
-    const settingsViewExploration = document.getElementById('settings-view-exploration');
+    const settingsViewPractice = document.getElementById('settings-view-practice');
     const settingsViewAppearance = document.getElementById('settings-view-appearance');
     const hubSummarySrs = document.getElementById('hub-summary-srs');
-    const hubSummaryDaily = document.getElementById('hub-summary-daily');
-    const hubSummaryExploration = document.getElementById('hub-summary-exploration');
+    const hubSummaryPractice = document.getElementById('hub-summary-practice');
     const hubSummaryAppearance = document.getElementById('hub-summary-appearance');
     const settingsWinningStreak = document.getElementById('settings-winning-streak');
     const settingsNewStreak = document.getElementById('settings-new-streak');
@@ -611,24 +609,21 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const SETTINGS_PAGE_META = {
         srs: { title: 'Study & SRS', el: settingsViewSrs },
-        daily: { title: 'Daily Practice', el: settingsViewDaily },
-        exploration: { title: 'Database Exploration', el: settingsViewExploration },
+        practice: { title: 'Practice & Exploration', el: settingsViewPractice },
         appearance: { title: 'Appearance', el: settingsViewAppearance }
     };
 
     function updateSettingsHubSummaries() {
         if (hubSummarySrs) {
-            hubSummarySrs.textContent = `Win: ${getEffectiveWinningStreak()} • New: ${getEffectiveNewStreak()} • Lv ${userSettings.level_1_days}-${userSettings.level_6_days}d`;
+            hubSummarySrs.textContent = `Win: ${getEffectiveWinningStreak()} • New: ${getEffectiveNewStreak()}`;
         }
-        if (hubSummaryDaily) {
-            hubSummaryDaily.textContent = `Challenge: ${getEffectiveDailyChallengeLimit()} • New: ${getEffectiveNewLimit()}`;
-        }
-        if (hubSummaryExploration) {
+        if (hubSummaryPractice) {
             const excludedLen = getEffectiveExploringExcludedDecks().length;
             const exclText = excludedLen > 0 ? ` • ${excludedLen} excl` : '';
-            hubSummaryExploration.textContent = getEffectiveExploringMode() === 'weighted'
-                ? `Weighted (${getEffectiveExploringWeightedLimit()})${exclText}`
-                : `Top ${getEffectiveExploringDbCount()} x ${getEffectiveExploringCardsPerDb()}${exclText}`;
+            const expSummary = getEffectiveExploringMode() === 'weighted'
+                ? `W:${getEffectiveExploringWeightedLimit()}`
+                : `${getEffectiveExploringDbCount()}x${getEffectiveExploringCardsPerDb()}`;
+            hubSummaryPractice.textContent = `Daily: ${getEffectiveDailyChallengeLimit()} • ${expSummary}${exclText}`;
         }
         if (hubSummaryAppearance) {
             const activeTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'Dark Mode' : 'Light Mode';
@@ -947,13 +942,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         const dailyChallengeLimit = parseInt(settingsDailyChallengeLimit.value, 10);
         const newCardsLimit = parseInt(settingsNewCardsLimit.value, 10);
         if (Number.isNaN(dailyChallengeLimit) || dailyChallengeLimit < 1 || dailyChallengeLimit > 500) {
-            navigateSettingsPage('daily');
+            navigateSettingsPage('practice');
             settingsStatus.textContent = 'Daily Challenge Limit must be between 1 and 500.';
             settingsStatus.style.color = 'var(--btn-fail-bg)';
             return;
         }
         if (Number.isNaN(newCardsLimit) || newCardsLimit < 0 || newCardsLimit > 200) {
-            navigateSettingsPage('daily');
+            navigateSettingsPage('practice');
             settingsStatus.textContent = 'New Cards Limit must be between 0 and 200.';
             settingsStatus.style.color = 'var(--btn-fail-bg)';
             return;
@@ -968,20 +963,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             : [];
 
         if (nextMode === 'weighted' && (Number.isNaN(weightedLimit) || weightedLimit < 1 || weightedLimit > 500)) {
-            navigateSettingsPage('exploration');
+            navigateSettingsPage('practice');
             settingsStatus.textContent = 'Total Cards Limit must be between 1 and 500.';
             settingsStatus.style.color = 'var(--btn-fail-bg)';
             return;
         }
         if (nextMode === 'top_dbs' && (Number.isNaN(exploringDbCount) || exploringDbCount < 1 || exploringDbCount > 50)) {
-            navigateSettingsPage('exploration');
-            settingsStatus.textContent = 'Exploring New DBs must be between 1 and 50.';
+            navigateSettingsPage('practice');
+            settingsStatus.textContent = 'Top DBs must be between 1 and 50.';
             settingsStatus.style.color = 'var(--btn-fail-bg)';
             return;
         }
         if (nextMode === 'top_dbs' && (Number.isNaN(exploringCardsPerDb) || exploringCardsPerDb < 1 || exploringCardsPerDb > 100)) {
-            navigateSettingsPage('exploration');
-            settingsStatus.textContent = 'Exploring Cards/DB must be between 1 and 100.';
+            navigateSettingsPage('practice');
+            settingsStatus.textContent = 'Cards / DB must be between 1 and 100.';
             settingsStatus.style.color = 'var(--btn-fail-bg)';
             return;
         }
@@ -998,12 +993,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         const safeDbCount = (!Number.isNaN(exploringDbCount) && exploringDbCount >= 1 && exploringDbCount <= 50) ? exploringDbCount : prevDbCount;
         const safeCardsPerDb = (!Number.isNaN(exploringCardsPerDb) && exploringCardsPerDb >= 1 && exploringCardsPerDb <= 100) ? exploringCardsPerDb : prevCardsPerDb;
 
-        const dailyLimitChanged = (dailyChallengeLimit !== prevDailyLimit);
+        const excludedChanged = (JSON.stringify(excludedIds) !== JSON.stringify(prevExcluded));
+        const dailyLimitChanged = (dailyChallengeLimit !== prevDailyLimit) || excludedChanged;
         const newLimitChanged = (newCardsLimit !== prevNewLimit);
         const exploringChanged = (nextMode !== prevMode)
             || (nextMode === 'weighted' && safeWeighted !== prevWeightedLimit)
             || (nextMode === 'top_dbs' && (safeDbCount !== prevDbCount || safeCardsPerDb !== prevCardsPerDb))
-            || JSON.stringify(excludedIds) !== JSON.stringify(prevExcluded);
+            || excludedChanged;
 
         const fullUpdates = {
             winning_streak: winningStreak,
@@ -1049,7 +1045,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 );
                 regenLabels.push('Exploring New');
             }
-            if (!dailyLimitChanged && !exploringChanged && newLimitChanged) {
+            if (!dailyLimitChanged && !exploringChanged && (newLimitChanged || excludedChanged)) {
+                renderDeckList();
+            } else if (excludedChanged) {
                 renderDeckList();
             }
 
@@ -1818,6 +1816,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             const dailyLimit = getEffectiveDailyChallengeLimit();
             const hardHalf = Math.ceil(dailyLimit / 2);
             const highHalf = dailyLimit - hardHalf;
+            const excludedCount = getEffectiveExploringExcludedDecks().length;
+            const exclNote = excludedCount > 0 ? ` (${excludedCount} DB excluded)` : '';
             return createSpecialModeCard({
                 id: DAILY_CHALLENGE_ID,
                 title: 'Daily Challenge',
@@ -1825,7 +1825,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 stateObj: dailyChallengeState,
                 defaultTotal: dailyLimit,
                 tagText: `${hardHalf} Hard + ${highHalf} High`,
-                tagTitle: `Daily Challenge: ${hardHalf} Hard + ${highHalf} High-Level cards/day (Weight = Overdue Days * 2 - Score)`
+                tagTitle: `Daily Challenge: ${hardHalf} Hard + ${highHalf} High-Level cards/day (Weight = Overdue Days * 2 - Score)${exclNote}`
             });
         }
 
@@ -2796,8 +2796,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         const dueHighPool = [];
         const futureHardPool = [];
         const futureHighPool = [];
+        const excludedSet = new Set(getEffectiveExploringExcludedDecks());
 
         allCards.forEach(raw => {
+            if (excludedSet.has(raw.deck_key)) return;
             const card = {
                 ...raw,
                 level: Number(raw.level) || 0,
@@ -2987,8 +2989,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!currentUser) return [];
         const cfg = SPECIAL_MODES[modeKey];
         const todayStr = getLocalDate();
+        const excludedSet = new Set(getEffectiveExploringExcludedDecks());
 
         for (const deck of availableDecks) {
+            if (excludedSet.has(deck.id)) continue;
             if (deck.file && deck.file !== 'personal') {
                 await importDeckForUserIfNeeded(deck);
             }
@@ -3090,7 +3094,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             if (!hasValidSameDay) {
+                const excludedSet = new Set(getEffectiveExploringExcludedDecks());
                 for (const deck of availableDecks) {
+                    if (excludedSet.has(deck.id)) continue;
                     if (deck.file && deck.file !== 'personal') {
                         await importDeckForUserIfNeeded(deck);
                     }
