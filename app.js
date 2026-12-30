@@ -136,9 +136,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Settings Hub Modal Elements
     const settingsModal = document.getElementById('settings-modal');
     const settingsModalTitle = document.getElementById('settings-modal-title');
-    const btnSettingsBack = document.getElementById('btn-settings-back');
+    const settingsSearchInput = document.getElementById('settings-search-input');
     const btnSettingsClose = document.getElementById('btn-settings-close');
-    const settingsViewHome = document.getElementById('settings-view-home');
+    const settingsNavItems = Array.from(document.querySelectorAll('.settings-nav-item[data-settings-nav]'));
     const settingsViewSrs = document.getElementById('settings-view-srs');
     const settingsViewDaily = document.getElementById('settings-view-daily');
     const settingsViewExploration = document.getElementById('settings-view-exploration');
@@ -171,7 +171,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         6: document.getElementById('settings-level-6')
     };
     const settingsStatus = document.getElementById('settings-status');
-    const settingsModalActions = document.getElementById('settings-modal-actions');
     const btnSettingsSave = document.getElementById('btn-settings-save');
     const btnSettingsCancel = document.getElementById('btn-settings-cancel');
 
@@ -201,6 +200,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const canvas = document.getElementById('flashcard-canvas');
     const ctx = canvas.getContext('2d');
     const showAnswerBtn = document.getElementById('show-answer-btn');
+    const rapidPassBtn = document.getElementById('btn-rapid-pass');
     const addGkBtn = document.getElementById('add-gk-btn');
     const editGkBtn = document.getElementById('edit-gk-btn');
     const loadMoreBtn = document.getElementById('load-more-btn');
@@ -604,36 +604,35 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    let currentSettingsPage = 'home';
+    let currentSettingsPage = 'srs';
     let draftExploringMode = 'top_dbs';
     let draftTheme = 'light';
     let themeBeforeSettingsAppearance = 'light';
 
     const SETTINGS_PAGE_META = {
-        home: { title: 'Settings', el: settingsViewHome, isSub: false },
-        srs: { title: 'Study & SRS', el: settingsViewSrs, isSub: true },
-        daily: { title: 'Daily Practice', el: settingsViewDaily, isSub: true },
-        exploration: { title: 'Database Exploration', el: settingsViewExploration, isSub: true },
-        appearance: { title: 'Appearance', el: settingsViewAppearance, isSub: true }
+        srs: { title: 'Study & SRS', el: settingsViewSrs },
+        daily: { title: 'Daily Practice', el: settingsViewDaily },
+        exploration: { title: 'Database Exploration', el: settingsViewExploration },
+        appearance: { title: 'Appearance', el: settingsViewAppearance }
     };
 
     function updateSettingsHubSummaries() {
         if (hubSummarySrs) {
-            hubSummarySrs.textContent = `Win Streak: ${getEffectiveWinningStreak()} • New Streak: ${getEffectiveNewStreak()} • Levels: ${userSettings.level_1_days}-${userSettings.level_6_days}d`;
+            hubSummarySrs.textContent = `Win: ${getEffectiveWinningStreak()} • New: ${getEffectiveNewStreak()} • Lv ${userSettings.level_1_days}-${userSettings.level_6_days}d`;
         }
         if (hubSummaryDaily) {
-            hubSummaryDaily.textContent = `Daily Challenge: ${getEffectiveDailyChallengeLimit()} • New Cards: ${getEffectiveNewLimit()}`;
+            hubSummaryDaily.textContent = `Challenge: ${getEffectiveDailyChallengeLimit()} • New: ${getEffectiveNewLimit()}`;
         }
         if (hubSummaryExploration) {
             const excludedLen = getEffectiveExploringExcludedDecks().length;
-            const exclText = excludedLen > 0 ? ` • ${excludedLen} excluded` : '';
+            const exclText = excludedLen > 0 ? ` • ${excludedLen} excl` : '';
             hubSummaryExploration.textContent = getEffectiveExploringMode() === 'weighted'
-                ? `Weighted Deck (${getEffectiveExploringWeightedLimit()} cards)${exclText}`
-                : `Top ${getEffectiveExploringDbCount()} DBs x ${getEffectiveExploringCardsPerDb()} cards${exclText}`;
+                ? `Weighted (${getEffectiveExploringWeightedLimit()})${exclText}`
+                : `Top ${getEffectiveExploringDbCount()} x ${getEffectiveExploringCardsPerDb()}${exclText}`;
         }
         if (hubSummaryAppearance) {
             const activeTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'Dark Mode' : 'Light Mode';
-            hubSummaryAppearance.textContent = `Current theme: ${activeTheme}`;
+            hubSummaryAppearance.textContent = activeTheme;
         }
     }
 
@@ -731,34 +730,81 @@ document.addEventListener('DOMContentLoaded', async () => {
         updateSettingsHubSummaries();
     }
 
-    function navigateSettingsPage(pageKey, revertUnsaved = false) {
-        if (revertUnsaved && currentSettingsPage === 'appearance' && draftTheme !== themeBeforeSettingsAppearance) {
-            if (typeof window.applyAppTheme === 'function') {
-                window.applyAppTheme(themeBeforeSettingsAppearance);
-            }
-        }
-        const meta = SETTINGS_PAGE_META[pageKey] || SETTINGS_PAGE_META.home;
-        currentSettingsPage = pageKey in SETTINGS_PAGE_META ? pageKey : 'home';
+    function applySettingsSearchFilter(queryText) {
+        const q = String(queryText || '').trim().toLowerCase();
+        const pageEntries = Object.entries(SETTINGS_PAGE_META);
 
-        Object.values(SETTINGS_PAGE_META).forEach(entry => {
-            if (entry.el) entry.el.classList.toggle('active', entry === meta);
+        if (!q) {
+            pageEntries.forEach(([key, entry]) => {
+                if (!entry.el) return;
+                entry.el.classList.toggle('active', key === currentSettingsPage);
+                entry.el.querySelectorAll('.settings-group-heading, .settings-card-group, .settings-row, .settings-choice-card').forEach(node => {
+                    node.style.display = '';
+                });
+            });
+            setDraftExploringMode(draftExploringMode);
+            const activeMeta = SETTINGS_PAGE_META[currentSettingsPage] || SETTINGS_PAGE_META.srs;
+            if (settingsModalTitle) settingsModalTitle.textContent = activeMeta.title;
+            return;
+        }
+
+        if (settingsModalTitle) settingsModalTitle.textContent = 'Search Results';
+
+        pageEntries.forEach(([, entry]) => {
+            if (!entry.el) return;
+            let pageHasMatch = false;
+            const groups = Array.from(entry.el.querySelectorAll('.settings-card-group'));
+            groups.forEach(group => {
+                const groupTerms = String(group.dataset.searchTerms || '').toLowerCase();
+                const rows = Array.from(group.querySelectorAll('.settings-row, .settings-choice-card'));
+                let groupHasMatch = false;
+                if (rows.length > 0 && groupTerms && groupTerms.includes(q)) {
+                    groupHasMatch = true;
+                    rows.forEach(r => { r.style.display = ''; });
+                } else {
+                    rows.forEach(r => {
+                        const rowText = (r.textContent + ' ' + (r.dataset.searchTerms || '')).toLowerCase();
+                        const matched = rowText.includes(q) || groupTerms.includes(q);
+                        r.style.display = matched ? '' : 'none';
+                        if (matched) groupHasMatch = true;
+                    });
+                }
+                const heading = group.previousElementSibling;
+                if (heading && heading.classList.contains('settings-group-heading')) {
+                    heading.style.display = groupHasMatch ? '' : 'none';
+                }
+                group.style.display = groupHasMatch ? '' : 'none';
+                if (groupHasMatch) pageHasMatch = true;
+            });
+            entry.el.classList.toggle('active', pageHasMatch);
+        });
+    }
+
+    function navigateSettingsPage(pageKey) {
+        const key = (pageKey in SETTINGS_PAGE_META) ? pageKey : 'srs';
+        const meta = SETTINGS_PAGE_META[key];
+        currentSettingsPage = key;
+
+        if (settingsSearchInput && settingsSearchInput.value.trim()) {
+            settingsSearchInput.value = '';
+            applySettingsSearchFilter('');
+        }
+
+        settingsNavItems.forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.settingsNav === key);
+        });
+        Object.entries(SETTINGS_PAGE_META).forEach(([k, entry]) => {
+            if (entry.el) entry.el.classList.toggle('active', k === key);
         });
 
         if (settingsModalTitle) settingsModalTitle.textContent = meta.title;
-        if (btnSettingsBack) btnSettingsBack.style.display = meta.isSub ? 'inline-flex' : 'none';
-        if (settingsModalActions) settingsModalActions.style.display = meta.isSub ? 'flex' : 'none';
         settingsStatus.textContent = '';
-
-        if (meta.isSub) {
-            populateSettingsInputs();
-        } else {
-            updateSettingsHubSummaries();
-        }
     }
 
     async function openSettingsModal() {
         if (!currentUser) return;
-        navigateSettingsPage('home', false);
+        if (settingsSearchInput) settingsSearchInput.value = '';
+        navigateSettingsPage('srs');
         settingsStatus.textContent = 'Syncing settings from cloud...';
         settingsStatus.style.color = 'var(--text-secondary)';
         populateSettingsInputs();
@@ -771,30 +817,31 @@ document.addEventListener('DOMContentLoaded', async () => {
         btnSettingsSave.disabled = false;
     }
 
-    function closeSettingsModal() {
-        if (currentSettingsPage === 'appearance' && draftTheme !== themeBeforeSettingsAppearance) {
+    function closeSettingsModal(revertAppearance = true) {
+        if (revertAppearance && draftTheme !== themeBeforeSettingsAppearance) {
             if (typeof window.applyAppTheme === 'function') {
                 window.applyAppTheme(themeBeforeSettingsAppearance);
             }
         }
         settingsModal.style.display = 'none';
-        currentSettingsPage = 'home';
     }
 
     menuSettingsBtn.addEventListener('click', () => {
         closeCornerMenu();
         openSettingsModal();
     });
-    document.querySelectorAll('[data-settings-nav]').forEach(cardBtn => {
-        cardBtn.addEventListener('click', () => {
-            navigateSettingsPage(cardBtn.dataset.settingsNav, false);
+    settingsNavItems.forEach(navBtn => {
+        navBtn.addEventListener('click', () => {
+            navigateSettingsPage(navBtn.dataset.settingsNav);
         });
     });
-    if (btnSettingsBack) {
-        btnSettingsBack.addEventListener('click', () => navigateSettingsPage('home', true));
+    if (settingsSearchInput) {
+        settingsSearchInput.addEventListener('input', () => {
+            applySettingsSearchFilter(settingsSearchInput.value);
+        });
     }
-    btnSettingsCancel.addEventListener('click', () => navigateSettingsPage('home', true));
-    btnSettingsClose.addEventListener('click', closeSettingsModal);
+    btnSettingsCancel.addEventListener('click', () => closeSettingsModal(true));
+    btnSettingsClose.addEventListener('click', () => closeSettingsModal(true));
 
     [choiceExploringWeighted, choiceExploringTopDbs].forEach(el => {
         if (!el) return;
@@ -866,141 +913,127 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     btnSettingsSave.addEventListener('click', async () => {
-        if (!currentUser || currentSettingsPage === 'home') return;
+        if (!currentUser) return;
 
-        if (currentSettingsPage === 'appearance') {
-            btnSettingsSave.disabled = true;
-            try {
-                if (typeof window.applyAppTheme === 'function') {
-                    window.applyAppTheme(draftTheme);
-                }
-                themeBeforeSettingsAppearance = draftTheme;
-                updateSettingsHubSummaries();
-                navigateSettingsPage('home', false);
-                showToast(`Appearance updated (${draftTheme === 'dark' ? 'Dark Mode' : 'Light Mode'}).`, 'success');
-            } finally {
-                btnSettingsSave.disabled = false;
-            }
+        // Validate and collect ALL sections so edits made across multiple tabs always save completely
+        const winningStreak = parseInt(settingsWinningStreak.value, 10);
+        const newStreak = parseInt(settingsNewStreak.value, 10);
+        const l1 = parseInt(settingsLevelInputs[1].value, 10);
+        const l2 = parseInt(settingsLevelInputs[2].value, 10);
+        const l3 = parseInt(settingsLevelInputs[3].value, 10);
+        const l4 = parseInt(settingsLevelInputs[4].value, 10);
+        const l5 = parseInt(settingsLevelInputs[5].value, 10);
+        const l6 = parseInt(settingsLevelInputs[6].value, 10);
+
+        if (Number.isNaN(winningStreak) || winningStreak < 1 || winningStreak > 10) {
+            navigateSettingsPage('srs');
+            settingsStatus.textContent = 'Winning Streak must be between 1 and 10.';
+            settingsStatus.style.color = 'var(--btn-fail-bg)';
+            return;
+        }
+        if (Number.isNaN(newStreak) || newStreak < 1 || newStreak > 10) {
+            navigateSettingsPage('srs');
+            settingsStatus.textContent = 'New Streak must be between 1 and 10.';
+            settingsStatus.style.color = 'var(--btn-fail-bg)';
+            return;
+        }
+        if ([l1, l2, l3, l4, l5, l6].some(v => Number.isNaN(v) || v < 0)) {
+            navigateSettingsPage('srs');
+            settingsStatus.textContent = 'All level day intervals must be 0 or greater.';
+            settingsStatus.style.color = 'var(--btn-fail-bg)';
             return;
         }
 
-        let partialUpdates = {};
-        let dailyLimitChanged = false;
-        let newLimitChanged = false;
-        let exploringChanged = false;
-
-        if (currentSettingsPage === 'srs') {
-            const winningStreak = parseInt(settingsWinningStreak.value, 10);
-            const newStreak = parseInt(settingsNewStreak.value, 10);
-            const l1 = parseInt(settingsLevelInputs[1].value, 10);
-            const l2 = parseInt(settingsLevelInputs[2].value, 10);
-            const l3 = parseInt(settingsLevelInputs[3].value, 10);
-            const l4 = parseInt(settingsLevelInputs[4].value, 10);
-            const l5 = parseInt(settingsLevelInputs[5].value, 10);
-            const l6 = parseInt(settingsLevelInputs[6].value, 10);
-
-            if (Number.isNaN(winningStreak) || winningStreak < 1 || winningStreak > 10) {
-                settingsStatus.textContent = 'Winning Streak must be between 1 and 10.';
-                settingsStatus.style.color = 'var(--btn-fail-bg)';
-                return;
-            }
-            if (Number.isNaN(newStreak) || newStreak < 1 || newStreak > 10) {
-                settingsStatus.textContent = 'New Streak must be between 1 and 10.';
-                settingsStatus.style.color = 'var(--btn-fail-bg)';
-                return;
-            }
-            if ([l1, l2, l3, l4, l5, l6].some(v => Number.isNaN(v) || v < 0)) {
-                settingsStatus.textContent = 'All level day intervals must be 0 or greater.';
-                settingsStatus.style.color = 'var(--btn-fail-bg)';
-                return;
-            }
-
-            partialUpdates = {
-                winning_streak: winningStreak,
-                new_streak: newStreak,
-                level_1_days: l1,
-                level_2_days: l2,
-                level_3_days: l3,
-                level_4_days: l4,
-                level_5_days: l5,
-                level_6_days: l6
-            };
-        } else if (currentSettingsPage === 'daily') {
-            const dailyChallengeLimit = parseInt(settingsDailyChallengeLimit.value, 10);
-            const newCardsLimit = parseInt(settingsNewCardsLimit.value, 10);
-
-            if (Number.isNaN(dailyChallengeLimit) || dailyChallengeLimit < 1 || dailyChallengeLimit > 500) {
-                settingsStatus.textContent = 'Daily Challenge Limit must be between 1 and 500.';
-                settingsStatus.style.color = 'var(--btn-fail-bg)';
-                return;
-            }
-            if (Number.isNaN(newCardsLimit) || newCardsLimit < 0 || newCardsLimit > 200) {
-                settingsStatus.textContent = 'New Cards Limit must be between 0 and 200.';
-                settingsStatus.style.color = 'var(--btn-fail-bg)';
-                return;
-            }
-
-            dailyLimitChanged = (dailyChallengeLimit !== getEffectiveDailyChallengeLimit());
-            newLimitChanged = (newCardsLimit !== getEffectiveNewLimit());
-            partialUpdates = {
-                daily_challenge_limit: dailyChallengeLimit,
-                new_cards_limit: newCardsLimit
-            };
-        } else if (currentSettingsPage === 'exploration') {
-            const nextMode = draftExploringMode;
-            const weightedLimit = parseInt(settingsExploringWeightedLimit.value, 10);
-            const exploringDbCount = parseInt(settingsExploringDbCount.value, 10);
-            const exploringCardsPerDb = parseInt(settingsExploringCardsPerDb.value, 10);
-            const excludedIds = settingsExcludeDbList
-                ? Array.from(settingsExcludeDbList.querySelectorAll('input[type="checkbox"]:checked')).map(c => c.value).sort()
-                : [];
-
-            if (nextMode === 'weighted' && (Number.isNaN(weightedLimit) || weightedLimit < 1 || weightedLimit > 500)) {
-                settingsStatus.textContent = 'Total Cards Limit must be between 1 and 500.';
-                settingsStatus.style.color = 'var(--btn-fail-bg)';
-                return;
-            }
-            if (nextMode === 'top_dbs' && (Number.isNaN(exploringDbCount) || exploringDbCount < 1 || exploringDbCount > 50)) {
-                settingsStatus.textContent = 'Exploring New DBs must be between 1 and 50.';
-                settingsStatus.style.color = 'var(--btn-fail-bg)';
-                return;
-            }
-            if (nextMode === 'top_dbs' && (Number.isNaN(exploringCardsPerDb) || exploringCardsPerDb < 1 || exploringCardsPerDb > 100)) {
-                settingsStatus.textContent = 'Exploring Cards/DB must be between 1 and 100.';
-                settingsStatus.style.color = 'var(--btn-fail-bg)';
-                return;
-            }
-
-            const prevMode = getEffectiveExploringMode();
-            const prevWeightedLimit = getEffectiveExploringWeightedLimit();
-            const prevDbCount = getEffectiveExploringDbCount();
-            const prevCardsPerDb = getEffectiveExploringCardsPerDb();
-            const prevExcluded = [...getEffectiveExploringExcludedDecks()].sort();
-
-            const safeWeighted = (!Number.isNaN(weightedLimit) && weightedLimit >= 1 && weightedLimit <= 500) ? weightedLimit : prevWeightedLimit;
-            const safeDbCount = (!Number.isNaN(exploringDbCount) && exploringDbCount >= 1 && exploringDbCount <= 50) ? exploringDbCount : prevDbCount;
-            const safeCardsPerDb = (!Number.isNaN(exploringCardsPerDb) && exploringCardsPerDb >= 1 && exploringCardsPerDb <= 100) ? exploringCardsPerDb : prevCardsPerDb;
-
-            exploringChanged = (nextMode !== prevMode)
-                || (nextMode === 'weighted' && safeWeighted !== prevWeightedLimit)
-                || (nextMode === 'top_dbs' && (safeDbCount !== prevDbCount || safeCardsPerDb !== prevCardsPerDb))
-                || JSON.stringify(excludedIds) !== JSON.stringify(prevExcluded);
-
-            partialUpdates = {
-                exploring_mode: nextMode,
-                exploring_weighted_limit: safeWeighted,
-                exploring_new_db_count: safeDbCount,
-                exploring_new_cards_per_db: safeCardsPerDb,
-                exploring_excluded_decks: excludedIds
-            };
+        const dailyChallengeLimit = parseInt(settingsDailyChallengeLimit.value, 10);
+        const newCardsLimit = parseInt(settingsNewCardsLimit.value, 10);
+        if (Number.isNaN(dailyChallengeLimit) || dailyChallengeLimit < 1 || dailyChallengeLimit > 500) {
+            navigateSettingsPage('daily');
+            settingsStatus.textContent = 'Daily Challenge Limit must be between 1 and 500.';
+            settingsStatus.style.color = 'var(--btn-fail-bg)';
+            return;
+        }
+        if (Number.isNaN(newCardsLimit) || newCardsLimit < 0 || newCardsLimit > 200) {
+            navigateSettingsPage('daily');
+            settingsStatus.textContent = 'New Cards Limit must be between 0 and 200.';
+            settingsStatus.style.color = 'var(--btn-fail-bg)';
+            return;
         }
 
+        const nextMode = draftExploringMode;
+        const weightedLimit = parseInt(settingsExploringWeightedLimit.value, 10);
+        const exploringDbCount = parseInt(settingsExploringDbCount.value, 10);
+        const exploringCardsPerDb = parseInt(settingsExploringCardsPerDb.value, 10);
+        const excludedIds = settingsExcludeDbList
+            ? Array.from(settingsExcludeDbList.querySelectorAll('input[type="checkbox"]:checked')).map(c => c.value).sort()
+            : [];
+
+        if (nextMode === 'weighted' && (Number.isNaN(weightedLimit) || weightedLimit < 1 || weightedLimit > 500)) {
+            navigateSettingsPage('exploration');
+            settingsStatus.textContent = 'Total Cards Limit must be between 1 and 500.';
+            settingsStatus.style.color = 'var(--btn-fail-bg)';
+            return;
+        }
+        if (nextMode === 'top_dbs' && (Number.isNaN(exploringDbCount) || exploringDbCount < 1 || exploringDbCount > 50)) {
+            navigateSettingsPage('exploration');
+            settingsStatus.textContent = 'Exploring New DBs must be between 1 and 50.';
+            settingsStatus.style.color = 'var(--btn-fail-bg)';
+            return;
+        }
+        if (nextMode === 'top_dbs' && (Number.isNaN(exploringCardsPerDb) || exploringCardsPerDb < 1 || exploringCardsPerDb > 100)) {
+            navigateSettingsPage('exploration');
+            settingsStatus.textContent = 'Exploring Cards/DB must be between 1 and 100.';
+            settingsStatus.style.color = 'var(--btn-fail-bg)';
+            return;
+        }
+
+        const prevDailyLimit = getEffectiveDailyChallengeLimit();
+        const prevNewLimit = getEffectiveNewLimit();
+        const prevMode = getEffectiveExploringMode();
+        const prevWeightedLimit = getEffectiveExploringWeightedLimit();
+        const prevDbCount = getEffectiveExploringDbCount();
+        const prevCardsPerDb = getEffectiveExploringCardsPerDb();
+        const prevExcluded = [...getEffectiveExploringExcludedDecks()].sort();
+
+        const safeWeighted = (!Number.isNaN(weightedLimit) && weightedLimit >= 1 && weightedLimit <= 500) ? weightedLimit : prevWeightedLimit;
+        const safeDbCount = (!Number.isNaN(exploringDbCount) && exploringDbCount >= 1 && exploringDbCount <= 50) ? exploringDbCount : prevDbCount;
+        const safeCardsPerDb = (!Number.isNaN(exploringCardsPerDb) && exploringCardsPerDb >= 1 && exploringCardsPerDb <= 100) ? exploringCardsPerDb : prevCardsPerDb;
+
+        const dailyLimitChanged = (dailyChallengeLimit !== prevDailyLimit);
+        const newLimitChanged = (newCardsLimit !== prevNewLimit);
+        const exploringChanged = (nextMode !== prevMode)
+            || (nextMode === 'weighted' && safeWeighted !== prevWeightedLimit)
+            || (nextMode === 'top_dbs' && (safeDbCount !== prevDbCount || safeCardsPerDb !== prevCardsPerDb))
+            || JSON.stringify(excludedIds) !== JSON.stringify(prevExcluded);
+
+        const fullUpdates = {
+            winning_streak: winningStreak,
+            new_streak: newStreak,
+            level_1_days: l1,
+            level_2_days: l2,
+            level_3_days: l3,
+            level_4_days: l4,
+            level_5_days: l5,
+            level_6_days: l6,
+            daily_challenge_limit: dailyChallengeLimit,
+            new_cards_limit: newCardsLimit,
+            exploring_mode: nextMode,
+            exploring_weighted_limit: safeWeighted,
+            exploring_new_db_count: safeDbCount,
+            exploring_new_cards_per_db: safeCardsPerDb,
+            exploring_excluded_decks: excludedIds
+        };
+
         btnSettingsSave.disabled = true;
-        settingsStatus.textContent = 'Saving settings...';
+        settingsStatus.textContent = 'Saving all settings...';
         settingsStatus.style.color = 'var(--msg-info-text)';
 
         try {
-            await saveMergedUserSettings(partialUpdates);
+            await saveMergedUserSettings(fullUpdates);
+
+            if (typeof window.applyAppTheme === 'function') {
+                window.applyAppTheme(draftTheme);
+            }
+            themeBeforeSettingsAppearance = draftTheme;
 
             const regenLabels = [];
             if (dailyLimitChanged) {
@@ -1021,11 +1054,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             updateSettingsHubSummaries();
-            navigateSettingsPage('home', false);
+            closeSettingsModal(false);
             showToast(
                 regenLabels.length > 0
-                    ? `Settings saved & ${regenLabels.join(' + ')} regenerated.`
-                    : 'Settings saved successfully.',
+                    ? `All settings saved & ${regenLabels.join(' + ')} regenerated.`
+                    : 'All settings saved.',
                 'success'
             );
             if (playerPage.style.display === 'block') {
@@ -3566,7 +3599,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (currentItem.pass_streak === undefined) currentItem.pass_streak = 0;
         if (currentItem.new_consecutive === undefined) currentItem.new_consecutive = 0;
 
-        const isPassed = (rating === 'pass');
+        const isRapidPass = (rating === 'rapid_pass');
+        const isPassed = (rating === 'pass' || isRapidPass);
         const isFailed = (rating === 'fail');
 
         const processedItem = combinedDueQueue.shift();
@@ -3581,10 +3615,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (isNewCard) {
             if (isPassed) {
-                currentItem.new_consecutive++;
-                if (currentItem.new_consecutive >= S) {
+                if (isRapidPass) {
                     currentItem.score += 1;
-                    const srsResult = calculateSRS(currentItem.level, rating);
+                    const srsResult = calculateSRS(currentItem.level, 'pass');
                     currentItem.level = srsResult.level;
                     currentItem.next_review = srsResult.next_review;
                     currentItem.new_consecutive = 0;
@@ -3592,9 +3625,21 @@ document.addEventListener('DOMContentLoaded', async () => {
                     dueReduced = true;
                     passedNextReview = srsResult.next_review;
                 } else {
-                    const randS = Math.floor(Math.random() * S) + 1;
-                    const insertIndex = Math.min(7 + (2 * randS), combinedDueQueue.length);
-                    combinedDueQueue.splice(insertIndex, 0, processedItem);
+                    currentItem.new_consecutive++;
+                    if (currentItem.new_consecutive >= S) {
+                        currentItem.score += 1;
+                        const srsResult = calculateSRS(currentItem.level, 'pass');
+                        currentItem.level = srsResult.level;
+                        currentItem.next_review = srsResult.next_review;
+                        currentItem.new_consecutive = 0;
+                        globalTotalDue = Math.max(0, globalTotalDue - 1);
+                        dueReduced = true;
+                        passedNextReview = srsResult.next_review;
+                    } else {
+                        const randS = Math.floor(Math.random() * S) + 1;
+                        const insertIndex = Math.min(7 + (2 * randS), combinedDueQueue.length);
+                        combinedDueQueue.splice(insertIndex, 0, processedItem);
+                    }
                 }
             } else if (isFailed) {
                 currentItem.new_consecutive = 0;
@@ -3772,6 +3817,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.getElementById('btn-fail').onclick = () => handleFeedback('fail');
     document.getElementById('btn-pass').onclick = () => handleFeedback('pass');
+    if (rapidPassBtn) {
+        rapidPassBtn.onclick = () => handleFeedback('rapid_pass');
+    }
 
     function nextCard() {
         try {
@@ -3807,6 +3855,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             showAnswerBtn.style.display = 'inline-flex';
             deleteBtn.style.display = 'inline-flex';
             loadMoreBtn.style.display = 'none';
+            if (rapidPassBtn) rapidPassBtn.style.display = 'none';
 
             isAnswerVisible = false;
             mainControls.style.display = 'flex';
@@ -3821,6 +3870,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!currentItem) return;
         isAnswerVisible = true;
         mainControls.style.display = 'none';
+        if (rapidPassBtn) {
+            const isNewCard = (currentItem.level === 0 && currentItem.score === 0);
+            rapidPassBtn.style.display = isNewCard ? 'inline-flex' : 'none';
+        }
         feedbackBtns2.style.display = 'flex';
         drawFlashcard();
     };
@@ -4324,11 +4377,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
             if (settingsModal.style.display === 'flex') {
-                if (currentSettingsPage !== 'home') {
-                    navigateSettingsPage('home', true);
-                } else {
-                    closeSettingsModal();
-                }
+                closeSettingsModal(true);
                 return;
             }
             if (observationModal.style.display === 'flex') {

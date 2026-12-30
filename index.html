@@ -949,72 +949,117 @@
             width: 100%;
         }
         .settings-modal-content {
-            max-width: 510px;
-            padding: 18px 20px;
-        }
-        .settings-modal-content .modal-header {
-            margin-bottom: 12px;
-            padding-bottom: 10px;
-            border-bottom: 1px solid var(--border-subtle);
-        }
-        .settings-header-left {
+            max-width: 860px;
+            width: 100%;
+            height: min(84vh, 600px);
+            padding: 0;
+            overflow: hidden;
             display: flex;
-            align-items: center;
-            gap: 8px;
-            min-width: 0;
+            flex-direction: row;
         }
-        .settings-modal-content .modal-header h3 {
-            font-size: 1.05rem;
-            margin: 0;
-        }
-        .settings-hub-list {
+        .settings-sidebar {
+            width: 230px;
+            flex-shrink: 0;
+            background-color: var(--surface-muted);
+            border-right: 1px solid var(--border-subtle);
+            padding: 20px 12px;
             display: flex;
             flex-direction: column;
-            gap: 9px;
+            gap: 4px;
+            overflow-y: auto;
         }
-        .settings-hub-card {
+        .settings-sidebar-heading {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            padding: 0 10px 12px;
+            margin: 0;
+            letter-spacing: -0.01em;
+        }
+        .settings-nav-item {
+            position: relative;
             width: 100%;
             display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            padding: 12px 14px;
-            border: 1.5px solid var(--border-subtle);
-            border-radius: 10px;
-            background-color: var(--panel-bg);
+            flex-direction: column;
+            gap: 2px;
+            padding: 9px 12px 9px 14px;
+            border: none;
+            border-radius: 8px;
+            background: transparent;
             color: var(--text-primary);
             text-align: left;
             cursor: pointer;
             font-family: inherit;
-            transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+            transition: background-color 0.14s ease;
         }
-        .settings-hub-card:hover {
-            border-color: var(--accent-primary);
-            background-color: var(--accent-soft);
+        .settings-nav-item:hover {
+            background-color: var(--btn-ghost-hover);
         }
-        .settings-hub-card-text {
-            display: flex;
-            flex-direction: column;
-            gap: 3px;
-            min-width: 0;
+        .settings-nav-item.active {
+            background-color: var(--container-bg);
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
         }
-        .settings-hub-card-title {
-            font-size: 0.92rem;
+        .settings-nav-item.active::before {
+            content: '';
+            position: absolute;
+            left: 3px;
+            top: 8px;
+            bottom: 8px;
+            width: 3px;
+            border-radius: 999px;
+            background-color: var(--accent-primary);
+        }
+        .settings-nav-title {
+            font-size: 0.88rem;
             font-weight: 600;
             color: var(--text-primary);
         }
-        .settings-hub-card-sub {
-            font-size: 0.78rem;
+        .settings-nav-sub {
+            font-size: 0.72rem;
             color: var(--text-secondary);
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
-        .settings-hub-arrow {
-            font-size: 0.9rem;
-            font-weight: 700;
-            color: var(--text-secondary);
+        .settings-main {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            background-color: var(--container-bg);
+        }
+        .settings-main-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 16px 22px 12px;
+            border-bottom: 1px solid var(--border-subtle);
             flex-shrink: 0;
+        }
+        .settings-main-title-wrap {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex: 1;
+            min-width: 0;
+        }
+        .settings-main-header h3 {
+            margin: 0;
+            font-size: 1.08rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        .settings-search-input {
+            max-width: 240px;
+            padding: 6px 10px !important;
+            font-size: 0.82rem !important;
+            border-radius: 999px !important;
+        }
+        .settings-main-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px 22px;
         }
         .settings-page {
             display: none;
@@ -1023,71 +1068,118 @@
         .settings-page.active {
             display: block;
         }
-        .settings-modal-content .settings-grid {
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 8px;
-            margin-top: 6px;
-        }
-        .settings-modal-content .settings-grid-2 {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 8px;
-            margin-top: 6px;
-        }
-        .settings-modal-content .settings-field {
-            padding: 8px 10px;
-            gap: 4px;
-            border-radius: 8px;
-        }
-        .settings-modal-content .settings-field label {
-            font-size: 0.76rem;
-            line-height: 1.25;
-        }
-        .settings-modal-content .settings-field input {
-            padding: 5px 8px;
-            font-size: 0.86rem;
-            height: 32px;
-        }
-        .settings-section-label {
-            font-size: 0.8rem;
-            font-weight: 600;
-            color: var(--text-primary);
-            margin-top: 12px;
-        }
-        .settings-helper-note {
-            font-size: 0.78rem;
+        .settings-group-heading {
+            font-size: 0.82rem;
+            font-weight: 700;
             color: var(--text-secondary);
-            margin: 8px 0 0;
-            line-height: 1.4;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            margin: 0 0 8px;
         }
-        .settings-choice-group {
+        .settings-group-heading + .settings-card-group {
+            margin-bottom: 16px;
+        }
+        .settings-card-group {
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 14px;
+        }
+        .settings-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+        .settings-row:last-child {
+            border-bottom: none;
+        }
+        .settings-row-info {
             display: flex;
             flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+            flex: 1;
+        }
+        .settings-row-title {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        .settings-row-desc {
+            font-size: 0.77rem;
+            color: var(--text-secondary);
+            line-height: 1.35;
+        }
+        .settings-row-control {
+            display: flex;
+            align-items: center;
             gap: 8px;
-            margin-top: 6px;
+            flex-shrink: 0;
+        }
+        .settings-row-control input[type="number"] {
+            width: 82px;
+            padding: 6px 8px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            text-align: center;
+        }
+        .settings-intervals-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+            padding: 12px 16px;
+        }
+        .settings-interval-cell {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .settings-interval-cell label {
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+        .settings-interval-cell input {
+            width: 100%;
+            padding: 6px 8px;
+            font-size: 0.86rem;
+            font-weight: 600;
+            text-align: center;
         }
         .settings-choice-card {
             display: flex;
-            align-items: flex-start;
-            gap: 10px;
-            padding: 10px 12px;
-            border: 1.5px solid var(--border-subtle);
-            border-radius: 10px;
-            background-color: var(--panel-bg);
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-subtle);
             cursor: pointer;
-            transition: border-color 0.15s ease, background-color 0.15s ease;
+            transition: background-color 0.14s ease;
+        }
+        .settings-choice-card:last-child {
+            border-bottom: none;
         }
         .settings-choice-card:hover {
-            border-color: var(--border-color);
+            background-color: var(--btn-ghost-hover);
         }
         .settings-choice-card.selected {
-            border-color: var(--accent-primary);
             background-color: var(--accent-soft);
+        }
+        .settings-choice-left {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            min-width: 0;
+            flex: 1;
         }
         .settings-choice-check {
             width: 18px;
             height: 18px;
-            border-radius: 5px;
+            border-radius: 50%;
             border: 1.5px solid var(--border-color);
             background-color: var(--container-bg);
             position: relative;
@@ -1095,7 +1187,7 @@
             align-items: center;
             justify-content: center;
             flex-shrink: 0;
-            margin-top: 1px;
+            margin-top: 2px;
         }
         .settings-choice-card.selected .settings-choice-check {
             border-color: var(--accent-primary);
@@ -1117,37 +1209,56 @@
             flex: 1;
         }
         .settings-choice-title {
-            font-size: 0.88rem;
+            font-size: 0.9rem;
             font-weight: 600;
             color: var(--text-primary);
         }
         .settings-choice-desc {
-            font-size: 0.76rem;
+            font-size: 0.77rem;
             color: var(--text-secondary);
             line-height: 1.35;
         }
         .settings-subpanel {
-            margin-top: 8px;
-            padding: 10px 12px;
-            border: 1px solid var(--border-subtle);
-            border-radius: 10px;
+            padding: 10px 16px 12px;
             background-color: var(--surface-muted);
+            border-top: 1px solid var(--border-subtle);
+            border-bottom: 1px solid var(--border-subtle);
+        }
+        .settings-subpanel-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+        .settings-subpanel-field {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .settings-subpanel-field label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        .settings-subpanel-field input {
+            width: 82px;
+            padding: 5px 8px;
+            font-size: 0.86rem;
+            font-weight: 600;
+            text-align: center;
         }
         .settings-exclude-header {
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 8px;
-            margin-top: 12px;
+            padding: 10px 16px 8px;
+            border-bottom: 1px solid var(--border-subtle);
         }
         .settings-exclude-list {
-            margin-top: 6px;
-            max-height: 155px;
+            max-height: 150px;
             overflow-y: auto;
-            border: 1px solid var(--border-subtle);
-            border-radius: 10px;
-            background-color: var(--panel-bg);
-            padding: 6px;
+            padding: 8px 10px;
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 6px;
@@ -1158,7 +1269,6 @@
             gap: 7px;
             padding: 6px 8px;
             border-radius: 7px;
-            border: 1px solid transparent;
             cursor: pointer;
             font-size: 0.8rem;
             color: var(--text-primary);
@@ -1179,16 +1289,29 @@
             overflow: hidden;
             text-overflow: ellipsis;
         }
-        .settings-modal-content #settings-status {
+        .settings-main-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 22px;
+            border-top: 1px solid var(--border-subtle);
+            background-color: var(--panel-bg);
+            flex-shrink: 0;
+        }
+        .settings-main-footer #settings-status {
             font-size: 0.8rem;
-            margin-top: 10px;
             min-height: 18px;
+            flex: 1;
+            min-width: 0;
         }
-        .settings-modal-content .modal-actions {
-            margin-top: 10px;
+        .settings-footer-btns {
+            display: flex;
+            align-items: center;
             gap: 8px;
+            flex-shrink: 0;
         }
-        .settings-modal-content .modal-actions .btn {
+        .settings-footer-btns .btn {
             padding: 7px 14px;
             font-size: 0.85rem;
         }
@@ -1312,13 +1435,19 @@
             #show-answer-btn { width: 100%; min-width: 100%; min-height: 42px; }
             .feedback-primary-row button { min-height: 44px; }
             .settings-grid { grid-template-columns: 1fr; }
-            .settings-modal-content { padding: 14px 14px; }
-            .settings-modal-content .settings-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-            .settings-modal-content .settings-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-            .settings-modal-content .settings-field { padding: 6px 7px; }
-            .settings-modal-content .settings-field label { font-size: 0.7rem; }
-            .settings-modal-content .settings-field input { padding: 4px 6px; font-size: 0.8rem; height: 28px; }
+            .settings-modal-content { flex-direction: column; height: min(92vh, 680px); }
+            .settings-sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border-subtle); padding: 10px 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; flex-shrink: 0; }
+            .settings-sidebar-heading { grid-column: 1 / -1; padding: 0 4px 4px; font-size: 1rem; }
+            .settings-nav-item { padding: 7px 10px; }
+            .settings-nav-sub { display: none; }
+            .settings-main-header { padding: 10px 14px; flex-wrap: wrap; }
+            .settings-search-input { max-width: 140px; }
+            .settings-main-body { padding: 12px 14px; }
+            .settings-row { padding: 10px 12px; flex-wrap: wrap; gap: 8px; }
+            .settings-intervals-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px 12px; }
+            .settings-subpanel-grid { grid-template-columns: 1fr; }
             .settings-exclude-list { grid-template-columns: 1fr; }
+            .settings-main-footer { padding: 10px 14px; flex-wrap: wrap; }
             .deck-grid { grid-template-columns: 1fr; }
             .sticky-start-bar { flex-direction: column; align-items: stretch; text-align: center; gap: 10px; padding: 12px 14px; }
             .sticky-summary { text-align: center; }
@@ -1519,6 +1648,9 @@
                     <button id="btn-pass" class="btn btn-success" type="button">
                         <span>Pass</span>
                     </button>
+                    <button id="btn-rapid-pass" class="btn btn-primary" type="button" style="display: none;" title="Immediately graduate New card in one click">
+                        <span>Rapid Pass</span>
+                    </button>
                 </div>
                 <div class="feedback-secondary-row">
                     <button id="edit-gk-btn" class="btn btn-outline btn-sm" type="button">
@@ -1592,185 +1724,205 @@
         </div>
     </div>
 
-    <!-- Settings Hub Modal -->
+    <!-- Settings Modal (Edge-Inspired Two-Pane Settings Hub) -->
     <div id="settings-modal" class="modal">
         <div class="modal-content settings-modal-content">
-            <div class="modal-header">
-                <div class="settings-header-left">
-                    <button type="button" id="btn-settings-back" class="db-action-btn" style="display:none;" aria-label="Back to Settings Home">Back</button>
-                    <h3 id="settings-modal-title">Settings</h3>
-                </div>
-                <button type="button" id="btn-settings-close" class="db-action-btn" aria-label="Close">Close</button>
-            </div>
+            <aside class="settings-sidebar" aria-label="Settings Categories">
+                <h2 class="settings-sidebar-heading">Settings</h2>
+                <button type="button" class="settings-nav-item active" data-settings-nav="srs">
+                    <span class="settings-nav-title">Study &amp; SRS</span>
+                    <span class="settings-nav-sub" id="hub-summary-srs">Streaks &amp; intervals</span>
+                </button>
+                <button type="button" class="settings-nav-item" data-settings-nav="daily">
+                    <span class="settings-nav-title">Daily Practice</span>
+                    <span class="settings-nav-sub" id="hub-summary-daily">Daily Challenge &amp; New</span>
+                </button>
+                <button type="button" class="settings-nav-item" data-settings-nav="exploration">
+                    <span class="settings-nav-title">Database Exploration</span>
+                    <span class="settings-nav-sub" id="hub-summary-exploration">Weighted / Top DBs</span>
+                </button>
+                <button type="button" class="settings-nav-item" data-settings-nav="appearance">
+                    <span class="settings-nav-title">Appearance</span>
+                    <span class="settings-nav-sub" id="hub-summary-appearance">Light / Dark Mode</span>
+                </button>
+            </aside>
 
-            <!-- Page 0: Settings Home -->
-            <div id="settings-view-home" class="settings-page active">
-                <div class="settings-hub-list">
-                    <button type="button" class="settings-hub-card" data-settings-nav="srs">
-                        <div class="settings-hub-card-text">
-                            <span class="settings-hub-card-title">Study &amp; SRS</span>
-                            <span class="settings-hub-card-sub" id="hub-summary-srs">Winning Streak, New Streak &amp; Level 1-6 Intervals</span>
+            <div class="settings-main">
+                <div class="settings-main-header">
+                    <div class="settings-main-title-wrap">
+                        <h3 id="settings-modal-title">Study &amp; SRS</h3>
+                        <input type="text" id="settings-search-input" class="settings-search-input" placeholder="Search settings" aria-label="Search settings">
+                    </div>
+                    <button type="button" id="btn-settings-close" class="db-action-btn" aria-label="Close">Close</button>
+                </div>
+
+                <div class="settings-main-body">
+                    <!-- Category 1: Study & SRS -->
+                    <div id="settings-view-srs" class="settings-page active">
+                        <div class="settings-group-heading">Streak Rules</div>
+                        <div class="settings-card-group">
+                            <div class="settings-row" data-search-terms="winning streak pass target hard old level 0">
+                                <div class="settings-row-info">
+                                    <span class="settings-row-title">Winning Streak</span>
+                                    <span class="settings-row-desc">Consecutive passes needed for Hard / Old Level 0 cards</span>
+                                </div>
+                                <div class="settings-row-control">
+                                    <input type="number" id="settings-winning-streak" min="1" max="10" value="2">
+                                </div>
+                            </div>
+                            <div class="settings-row" data-search-terms="new streak rapid consecutive passes new card">
+                                <div class="settings-row-info">
+                                    <span class="settings-row-title">New Streak</span>
+                                    <span class="settings-row-desc">Consecutive passes needed for New cards (Level 0, Score 0)</span>
+                                </div>
+                                <div class="settings-row-control">
+                                    <input type="number" id="settings-new-streak" min="1" max="10" value="2">
+                                </div>
+                            </div>
                         </div>
-                        <span class="settings-hub-arrow" aria-hidden="true">&gt;</span>
-                    </button>
 
-                    <button type="button" class="settings-hub-card" data-settings-nav="daily">
-                        <div class="settings-hub-card-text">
-                            <span class="settings-hub-card-title">Daily Practice</span>
-                            <span class="settings-hub-card-sub" id="hub-summary-daily">Daily Challenge Limit &amp; New Cards Limit</span>
-                        </div>
-                        <span class="settings-hub-arrow" aria-hidden="true">&gt;</span>
-                    </button>
-
-                    <button type="button" class="settings-hub-card" data-settings-nav="exploration">
-                        <div class="settings-hub-card-text">
-                            <span class="settings-hub-card-title">Database Exploration</span>
-                            <span class="settings-hub-card-sub" id="hub-summary-exploration">Weighted Deck / Top DBs &amp; Exclusions</span>
-                        </div>
-                        <span class="settings-hub-arrow" aria-hidden="true">&gt;</span>
-                    </button>
-
-                    <button type="button" class="settings-hub-card" data-settings-nav="appearance">
-                        <div class="settings-hub-card-text">
-                            <span class="settings-hub-card-title">Appearance</span>
-                            <span class="settings-hub-card-sub" id="hub-summary-appearance">Light / Dark Mode</span>
-                        </div>
-                        <span class="settings-hub-arrow" aria-hidden="true">&gt;</span>
-                    </button>
-                </div>
-            </div>
-
-            <!-- Page 1: Study & SRS -->
-            <div id="settings-view-srs" class="settings-page">
-                <div class="settings-grid-2" style="margin-top: 0;">
-                    <div class="settings-field">
-                        <label for="settings-winning-streak" title="Consecutive passes needed for Hard/Old Level 0 cards">Winning Streak</label>
-                        <input type="number" id="settings-winning-streak" min="1" max="10" value="2">
-                    </div>
-                    <div class="settings-field">
-                        <label for="settings-new-streak" title="Consecutive passes needed for New cards (Level 0, Score 0)">New Streak</label>
-                        <input type="number" id="settings-new-streak" min="1" max="10" value="2">
-                    </div>
-                </div>
-
-                <div class="settings-section-label">Level 1-6 Review Interval (Days)</div>
-                <div class="settings-grid">
-                    <div class="settings-field">
-                        <label for="settings-level-1">Level 1 (Days)</label>
-                        <input type="number" id="settings-level-1" min="0" value="1">
-                    </div>
-                    <div class="settings-field">
-                        <label for="settings-level-2">Level 2 (Days)</label>
-                        <input type="number" id="settings-level-2" min="0" value="2">
-                    </div>
-                    <div class="settings-field">
-                        <label for="settings-level-3">Level 3 (Days)</label>
-                        <input type="number" id="settings-level-3" min="0" value="5">
-                    </div>
-                    <div class="settings-field">
-                        <label for="settings-level-4">Level 4 (Days)</label>
-                        <input type="number" id="settings-level-4" min="0" value="9">
-                    </div>
-                    <div class="settings-field">
-                        <label for="settings-level-5">Level 5 (Days)</label>
-                        <input type="number" id="settings-level-5" min="0" value="14">
-                    </div>
-                    <div class="settings-field">
-                        <label for="settings-level-6">Level 6+ (Days)</label>
-                        <input type="number" id="settings-level-6" min="0" value="20">
-                    </div>
-                </div>
-            </div>
-
-            <!-- Page 2: Daily Practice -->
-            <div id="settings-view-daily" class="settings-page">
-                <div class="settings-grid-2" style="margin-top: 0;">
-                    <div class="settings-field">
-                        <label for="settings-daily-challenge-limit">Daily Challenge Limit</label>
-                        <input type="number" id="settings-daily-challenge-limit" min="1" max="500" value="100">
-                    </div>
-                    <div class="settings-field">
-                        <label for="settings-new-cards-limit">New Cards Limit</label>
-                        <input type="number" id="settings-new-cards-limit" min="0" max="200" value="5">
-                    </div>
-                </div>
-                <p class="settings-helper-note">Changing Daily Challenge Limit regenerates today's Daily Challenge selection. New Cards Limit sets the new cards per database chunk.</p>
-            </div>
-
-            <!-- Page 3: Database Exploration -->
-            <div id="settings-view-exploration" class="settings-page">
-                <div class="settings-section-label" style="margin-top: 0;">Selection Method</div>
-                <div class="settings-choice-group">
-                    <div class="settings-choice-card" id="choice-exploring-weighted" role="radio" aria-checked="false" tabindex="0">
-                        <span class="settings-choice-check" id="check-exploring-weighted"></span>
-                        <div class="settings-choice-body">
-                            <span class="settings-choice-title">Weighted Deck</span>
-                            <span class="settings-choice-desc">Proportional New cards based on each database's Due(New) count (at least 1 card from every eligible database).</span>
+                        <div class="settings-group-heading">Level 1-6 Review Interval (Days)</div>
+                        <div class="settings-card-group" data-search-terms="level 1 2 3 4 5 6 review interval days srs">
+                            <div class="settings-intervals-grid">
+                                <div class="settings-interval-cell">
+                                    <label for="settings-level-1">Level 1 (Days)</label>
+                                    <input type="number" id="settings-level-1" min="0" value="1">
+                                </div>
+                                <div class="settings-interval-cell">
+                                    <label for="settings-level-2">Level 2 (Days)</label>
+                                    <input type="number" id="settings-level-2" min="0" value="2">
+                                </div>
+                                <div class="settings-interval-cell">
+                                    <label for="settings-level-3">Level 3 (Days)</label>
+                                    <input type="number" id="settings-level-3" min="0" value="5">
+                                </div>
+                                <div class="settings-interval-cell">
+                                    <label for="settings-level-4">Level 4 (Days)</label>
+                                    <input type="number" id="settings-level-4" min="0" value="9">
+                                </div>
+                                <div class="settings-interval-cell">
+                                    <label for="settings-level-5">Level 5 (Days)</label>
+                                    <input type="number" id="settings-level-5" min="0" value="14">
+                                </div>
+                                <div class="settings-interval-cell">
+                                    <label for="settings-level-6">Level 6+ (Days)</label>
+                                    <input type="number" id="settings-level-6" min="0" value="20">
+                                </div>
+                            </div>
                         </div>
                     </div>
 
-                    <div class="settings-choice-card" id="choice-exploring-topdbs" role="radio" aria-checked="true" tabindex="0">
-                        <span class="settings-choice-check" id="check-exploring-topdbs"></span>
-                        <div class="settings-choice-body">
-                            <span class="settings-choice-title">Top Databases</span>
-                            <span class="settings-choice-desc">Fixed number of New cards from the databases with the highest Due(New) counts.</span>
+                    <!-- Category 2: Daily Practice -->
+                    <div id="settings-view-daily" class="settings-page">
+                        <div class="settings-group-heading">Daily Quotas &amp; Chunks</div>
+                        <div class="settings-card-group">
+                            <div class="settings-row" data-search-terms="daily challenge limit cards hard high">
+                                <div class="settings-row-info">
+                                    <span class="settings-row-title">Daily Challenge Limit</span>
+                                    <span class="settings-row-desc">Total cards per day (50% Hard + 50% High-Level). Updating this regenerates today's selection.</span>
+                                </div>
+                                <div class="settings-row-control">
+                                    <input type="number" id="settings-daily-challenge-limit" min="1" max="500" value="100">
+                                </div>
+                            </div>
+                            <div class="settings-row" data-search-terms="new cards limit chunk queue">
+                                <div class="settings-row-info">
+                                    <span class="settings-row-title">New Cards Limit</span>
+                                    <span class="settings-row-desc">New cards included per database chunk when studying regular decks.</span>
+                                </div>
+                                <div class="settings-row-control">
+                                    <input type="number" id="settings-new-cards-limit" min="0" max="200" value="5">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Category 3: Database Exploration -->
+                    <div id="settings-view-exploration" class="settings-page">
+                        <div class="settings-group-heading">Selection Method</div>
+                        <div class="settings-card-group" data-search-terms="weighted deck top databases exploring new limit">
+                            <div class="settings-choice-card" id="choice-exploring-weighted" role="radio" aria-checked="false" tabindex="0">
+                                <div class="settings-choice-left">
+                                    <span class="settings-choice-check" id="check-exploring-weighted"></span>
+                                    <div class="settings-choice-body">
+                                        <span class="settings-choice-title">Weighted Deck</span>
+                                        <span class="settings-choice-desc">Proportional New cards based on each database's Due(New) count, guaranteeing at least 1 card per eligible database.</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div id="exploring-weighted-fields" class="settings-subpanel" style="display:none;">
+                                <div class="settings-subpanel-field">
+                                    <label for="settings-exploring-weighted-limit">Total Cards Limit</label>
+                                    <input type="number" id="settings-exploring-weighted-limit" min="1" max="500" value="30">
+                                </div>
+                            </div>
+
+                            <div class="settings-choice-card" id="choice-exploring-topdbs" role="radio" aria-checked="true" tabindex="0">
+                                <div class="settings-choice-left">
+                                    <span class="settings-choice-check" id="check-exploring-topdbs"></span>
+                                    <div class="settings-choice-body">
+                                        <span class="settings-choice-title">Top Databases</span>
+                                        <span class="settings-choice-desc">Fixed number of New cards per database from the top Due(New) databases.</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div id="exploring-topdbs-fields" class="settings-subpanel" style="border-bottom:none;">
+                                <div class="settings-subpanel-grid">
+                                    <div class="settings-subpanel-field">
+                                        <label for="settings-exploring-db-count">Exploring New DBs</label>
+                                        <input type="number" id="settings-exploring-db-count" min="1" max="50" value="3">
+                                    </div>
+                                    <div class="settings-subpanel-field">
+                                        <label for="settings-exploring-cards-per-db">Exploring Cards/DB</label>
+                                        <input type="number" id="settings-exploring-cards-per-db" min="1" max="100" value="10">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="settings-group-heading">Exclusions</div>
+                        <div class="settings-card-group" data-search-terms="exclude databases filter skip">
+                            <div class="settings-exclude-header">
+                                <span class="settings-row-title" style="font-size:0.86rem;">Exclude Databases</span>
+                                <span id="settings-exclude-count" style="font-size:0.76rem; color:var(--text-secondary);">0 excluded</span>
+                            </div>
+                            <div id="settings-exclude-db-list" class="settings-exclude-list"></div>
+                        </div>
+                    </div>
+
+                    <!-- Category 4: Appearance -->
+                    <div id="settings-view-appearance" class="settings-page">
+                        <div class="settings-group-heading">Theme Mode</div>
+                        <div class="settings-card-group" data-search-terms="appearance theme light dark mode">
+                            <div class="settings-choice-card" id="choice-theme-light" role="radio" aria-checked="false" tabindex="0">
+                                <div class="settings-choice-left">
+                                    <span class="settings-choice-check" id="check-theme-light"></span>
+                                    <div class="settings-choice-body">
+                                        <span class="settings-choice-title">Light Mode</span>
+                                        <span class="settings-choice-desc">Clean bright interface for daytime study.</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="settings-choice-card" id="choice-theme-dark" role="radio" aria-checked="false" tabindex="0">
+                                <div class="settings-choice-left">
+                                    <span class="settings-choice-check" id="check-theme-dark"></span>
+                                    <div class="settings-choice-body">
+                                        <span class="settings-choice-title">Dark Mode</span>
+                                        <span class="settings-choice-desc">Low-glare dark interface for comfortable evening study.</span>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <div id="exploring-weighted-fields" class="settings-subpanel" style="display:none;">
-                    <div class="settings-field" style="padding:0; border:none; background:transparent;">
-                        <label for="settings-exploring-weighted-limit">Total Cards Limit</label>
-                        <input type="number" id="settings-exploring-weighted-limit" min="1" max="500" value="30">
+                <div class="settings-main-footer">
+                    <div id="settings-status" aria-live="polite"></div>
+                    <div class="settings-footer-btns">
+                        <button type="button" id="btn-settings-cancel" class="btn btn-outline">Cancel</button>
+                        <button type="button" id="btn-settings-save" class="btn btn-primary">Save Settings</button>
                     </div>
                 </div>
-
-                <div id="exploring-topdbs-fields" class="settings-subpanel">
-                    <div class="settings-grid-2" style="margin-top:0;">
-                        <div class="settings-field">
-                            <label for="settings-exploring-db-count">Exploring New DBs</label>
-                            <input type="number" id="settings-exploring-db-count" min="1" max="50" value="3">
-                        </div>
-                        <div class="settings-field">
-                            <label for="settings-exploring-cards-per-db">Exploring Cards/DB</label>
-                            <input type="number" id="settings-exploring-cards-per-db" min="1" max="100" value="10">
-                        </div>
-                    </div>
-                </div>
-
-                <div class="settings-exclude-header">
-                    <span class="settings-section-label" style="margin-top:0;">Exclude Databases</span>
-                    <span id="settings-exclude-count" style="font-size:0.75rem; color:var(--text-secondary);">0 excluded</span>
-                </div>
-                <div id="settings-exclude-db-list" class="settings-exclude-list"></div>
-            </div>
-
-            <!-- Page 4: Appearance -->
-            <div id="settings-view-appearance" class="settings-page">
-                <div class="settings-section-label" style="margin-top: 0;">Theme Mode</div>
-                <div class="settings-choice-group">
-                    <div class="settings-choice-card" id="choice-theme-light" role="radio" aria-checked="false" tabindex="0">
-                        <span class="settings-choice-check" id="check-theme-light"></span>
-                        <div class="settings-choice-body">
-                            <span class="settings-choice-title">Light Mode</span>
-                            <span class="settings-choice-desc">Clean bright interface for daytime study.</span>
-                        </div>
-                    </div>
-                    <div class="settings-choice-card" id="choice-theme-dark" role="radio" aria-checked="false" tabindex="0">
-                        <span class="settings-choice-check" id="check-theme-dark"></span>
-                        <div class="settings-choice-body">
-                            <span class="settings-choice-title">Dark Mode</span>
-                            <span class="settings-choice-desc">Low-glare dark interface for comfortable evening study.</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div id="settings-status" aria-live="polite"></div>
-
-            <div class="modal-actions" id="settings-modal-actions" style="display:none;">
-                <button type="button" id="btn-settings-cancel" class="btn btn-outline">Cancel</button>
-                <button type="button" id="btn-settings-save" class="btn btn-primary">Save</button>
             </div>
         </div>
     </div>
@@ -1939,6 +2091,6 @@
 
     <div id="toast-container" aria-live="polite"></div>
 
-    <script type="module" src="./app.js?v=20261230"></script>
+    <script type="module" src="./app.js?v=20261231"></script>
 </body>
 </html>
