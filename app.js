@@ -5,6 +5,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 const DEFAULT_USER_SETTINGS = {
     winning_streak: 2,
+    new_streak: 2,
     level_1_days: 1,
     level_2_days: 2,
     level_3_days: 5,
@@ -14,7 +15,10 @@ const DEFAULT_USER_SETTINGS = {
     daily_challenge_limit: 100,
     new_cards_limit: 5,
     exploring_new_db_count: 3,
-    exploring_new_cards_per_db: 10
+    exploring_new_cards_per_db: 10,
+    exploring_mode: 'top_dbs',
+    exploring_weighted_limit: 30,
+    exploring_excluded_decks: []
 };
 
 const ENGLISH_MONTHS = [
@@ -129,13 +133,35 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btnCreateDbCancel = document.getElementById('btn-create-db-cancel');
     const btnCreateDbClose = document.getElementById('btn-create-db-close');
 
-    // Settings Modal Elements
+    // Settings Hub Modal Elements
     const settingsModal = document.getElementById('settings-modal');
+    const settingsModalTitle = document.getElementById('settings-modal-title');
+    const btnSettingsBack = document.getElementById('btn-settings-back');
+    const btnSettingsClose = document.getElementById('btn-settings-close');
+    const settingsViewHome = document.getElementById('settings-view-home');
+    const settingsViewSrs = document.getElementById('settings-view-srs');
+    const settingsViewDaily = document.getElementById('settings-view-daily');
+    const settingsViewExploration = document.getElementById('settings-view-exploration');
+    const settingsViewAppearance = document.getElementById('settings-view-appearance');
+    const hubSummarySrs = document.getElementById('hub-summary-srs');
+    const hubSummaryDaily = document.getElementById('hub-summary-daily');
+    const hubSummaryExploration = document.getElementById('hub-summary-exploration');
+    const hubSummaryAppearance = document.getElementById('hub-summary-appearance');
     const settingsWinningStreak = document.getElementById('settings-winning-streak');
+    const settingsNewStreak = document.getElementById('settings-new-streak');
     const settingsDailyChallengeLimit = document.getElementById('settings-daily-challenge-limit');
     const settingsNewCardsLimit = document.getElementById('settings-new-cards-limit');
     const settingsExploringDbCount = document.getElementById('settings-exploring-db-count');
     const settingsExploringCardsPerDb = document.getElementById('settings-exploring-cards-per-db');
+    const settingsExploringWeightedLimit = document.getElementById('settings-exploring-weighted-limit');
+    const choiceExploringWeighted = document.getElementById('choice-exploring-weighted');
+    const choiceExploringTopDbs = document.getElementById('choice-exploring-topdbs');
+    const exploringWeightedFields = document.getElementById('exploring-weighted-fields');
+    const exploringTopDbsFields = document.getElementById('exploring-topdbs-fields');
+    const settingsExcludeDbList = document.getElementById('settings-exclude-db-list');
+    const settingsExcludeCount = document.getElementById('settings-exclude-count');
+    const choiceThemeLight = document.getElementById('choice-theme-light');
+    const choiceThemeDark = document.getElementById('choice-theme-dark');
     const settingsLevelInputs = {
         1: document.getElementById('settings-level-1'),
         2: document.getElementById('settings-level-2'),
@@ -145,9 +171,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         6: document.getElementById('settings-level-6')
     };
     const settingsStatus = document.getElementById('settings-status');
+    const settingsModalActions = document.getElementById('settings-modal-actions');
     const btnSettingsSave = document.getElementById('btn-settings-save');
     const btnSettingsCancel = document.getElementById('btn-settings-cancel');
-    const btnSettingsClose = document.getElementById('btn-settings-close');
 
     // Data Observation Modal Elements
     const observationModal = document.getElementById('observation-modal');
@@ -398,6 +424,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    function getEffectiveWinningStreak() {
+        return (Number.isInteger(userSettings.winning_streak) && userSettings.winning_streak >= 1)
+            ? userSettings.winning_streak
+            : DEFAULT_USER_SETTINGS.winning_streak;
+    }
+
+    function getEffectiveNewStreak() {
+        return (Number.isInteger(userSettings.new_streak) && userSettings.new_streak >= 1)
+            ? userSettings.new_streak
+            : DEFAULT_USER_SETTINGS.new_streak;
+    }
+
     function getEffectiveDailyChallengeLimit() {
         return (Number.isInteger(userSettings.daily_challenge_limit) && userSettings.daily_challenge_limit >= 1)
             ? userSettings.daily_challenge_limit
@@ -408,6 +446,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         return (Number.isInteger(userSettings.new_cards_limit) && userSettings.new_cards_limit >= 0)
             ? userSettings.new_cards_limit
             : DEFAULT_USER_SETTINGS.new_cards_limit;
+    }
+
+    function getEffectiveExploringMode() {
+        return userSettings.exploring_mode === 'weighted' ? 'weighted' : 'top_dbs';
+    }
+
+    function getEffectiveExploringWeightedLimit() {
+        return (Number.isInteger(userSettings.exploring_weighted_limit) && userSettings.exploring_weighted_limit >= 1)
+            ? userSettings.exploring_weighted_limit
+            : DEFAULT_USER_SETTINGS.exploring_weighted_limit;
     }
 
     function getEffectiveExploringDbCount() {
@@ -422,6 +470,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             : DEFAULT_USER_SETTINGS.exploring_new_cards_per_db;
     }
 
+    function getEffectiveExploringExcludedDecks() {
+        return Array.isArray(userSettings.exploring_excluded_decks)
+            ? [...new Set(userSettings.exploring_excluded_decks.filter(Boolean).map(String))]
+            : [];
+    }
+
     function isSpecialChallengeActive() {
         return isDailyChallengeActive || isExploringNewActive;
     }
@@ -432,41 +486,113 @@ document.addEventListener('DOMContentLoaded', async () => {
         return hardWordsLimit + reviewLimit + newLimit;
     }
 
+    function getLocalSettingsExtKey() {
+        return currentUser ? `sfp_settings_ext_${currentUser.id}` : null;
+    }
+
+    function loadLocalSettingsExt() {
+        const key = getLocalSettingsExtKey();
+        if (!key) return {};
+        try {
+            const raw = localStorage.getItem(key);
+            if (!raw) return {};
+            const parsed = JSON.parse(raw);
+            return (parsed && typeof parsed === 'object') ? parsed : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function saveLocalSettingsExt(settingsObj) {
+        const key = getLocalSettingsExtKey();
+        if (!key) return;
+        try {
+            localStorage.setItem(key, JSON.stringify({
+                new_streak: settingsObj.new_streak,
+                exploring_mode: settingsObj.exploring_mode,
+                exploring_weighted_limit: settingsObj.exploring_weighted_limit,
+                exploring_excluded_decks: settingsObj.exploring_excluded_decks
+            }));
+        } catch (e) {}
+    }
+
+    function isMissingColumnError(error) {
+        if (!error) return false;
+        const msg = String(error.message || '');
+        return error.code === 'PGRST204' || error.code === '42703' || /column .* does not exist|schema cache/i.test(msg);
+    }
+
+    const BASE_SETTINGS_COLS = 'winning_streak, level_1_days, level_2_days, level_3_days, level_4_days, level_5_days, level_6_days, daily_challenge_limit, new_cards_limit, exploring_new_db_count, exploring_new_cards_per_db';
+    const FULL_SETTINGS_COLS = `${BASE_SETTINGS_COLS}, new_streak, exploring_mode, exploring_weighted_limit, exploring_excluded_decks`;
+
     async function fetchUserSettings() {
         if (!currentUser) {
             userSettings = { ...DEFAULT_USER_SETTINGS };
             return;
         }
         try {
-            const { data, error } = await supabase
+            let { data, error } = await supabase
                 .from('user_settings')
-                .select('winning_streak, level_1_days, level_2_days, level_3_days, level_4_days, level_5_days, level_6_days, daily_challenge_limit, new_cards_limit, exploring_new_db_count, exploring_new_cards_per_db')
+                .select(FULL_SETTINGS_COLS)
                 .eq('user_id', currentUser.id)
                 .maybeSingle();
 
+            let usedFallback = false;
+            if (error && isMissingColumnError(error)) {
+                usedFallback = true;
+                const retry = await supabase
+                    .from('user_settings')
+                    .select(BASE_SETTINGS_COLS)
+                    .eq('user_id', currentUser.id)
+                    .maybeSingle();
+                data = retry.data;
+                error = retry.error;
+            }
+
             if (error) throw error;
 
-            if (data) {
+            const extLocal = loadLocalSettingsExt();
+            const extSource = usedFallback ? extLocal : (data || extLocal);
+
+            if (data || Object.keys(extLocal).length > 0) {
+                const src = data || {};
+                const rawExcluded = extSource?.exploring_excluded_decks;
+                const excludedList = Array.isArray(rawExcluded)
+                    ? [...new Set(rawExcluded.filter(Boolean).map(String))]
+                    : (Array.isArray(extLocal.exploring_excluded_decks) ? extLocal.exploring_excluded_decks : []);
+
                 userSettings = {
-                    winning_streak: Number.isInteger(data.winning_streak) ? data.winning_streak : DEFAULT_USER_SETTINGS.winning_streak,
-                    level_1_days: Number.isInteger(data.level_1_days) ? data.level_1_days : DEFAULT_USER_SETTINGS.level_1_days,
-                    level_2_days: Number.isInteger(data.level_2_days) ? data.level_2_days : DEFAULT_USER_SETTINGS.level_2_days,
-                    level_3_days: Number.isInteger(data.level_3_days) ? data.level_3_days : DEFAULT_USER_SETTINGS.level_3_days,
-                    level_4_days: Number.isInteger(data.level_4_days) ? data.level_4_days : DEFAULT_USER_SETTINGS.level_4_days,
-                    level_5_days: Number.isInteger(data.level_5_days) ? data.level_5_days : DEFAULT_USER_SETTINGS.level_5_days,
-                    level_6_days: Number.isInteger(data.level_6_days) ? data.level_6_days : DEFAULT_USER_SETTINGS.level_6_days,
-                    daily_challenge_limit: (Number.isInteger(data.daily_challenge_limit) && data.daily_challenge_limit >= 1)
-                        ? data.daily_challenge_limit
+                    winning_streak: Number.isInteger(src.winning_streak) ? src.winning_streak : DEFAULT_USER_SETTINGS.winning_streak,
+                    new_streak: (Number.isInteger(extSource?.new_streak) && extSource.new_streak >= 1)
+                        ? extSource.new_streak
+                        : ((Number.isInteger(extLocal.new_streak) && extLocal.new_streak >= 1) ? extLocal.new_streak : DEFAULT_USER_SETTINGS.new_streak),
+                    level_1_days: Number.isInteger(src.level_1_days) ? src.level_1_days : DEFAULT_USER_SETTINGS.level_1_days,
+                    level_2_days: Number.isInteger(src.level_2_days) ? src.level_2_days : DEFAULT_USER_SETTINGS.level_2_days,
+                    level_3_days: Number.isInteger(src.level_3_days) ? src.level_3_days : DEFAULT_USER_SETTINGS.level_3_days,
+                    level_4_days: Number.isInteger(src.level_4_days) ? src.level_4_days : DEFAULT_USER_SETTINGS.level_4_days,
+                    level_5_days: Number.isInteger(src.level_5_days) ? src.level_5_days : DEFAULT_USER_SETTINGS.level_5_days,
+                    level_6_days: Number.isInteger(src.level_6_days) ? src.level_6_days : DEFAULT_USER_SETTINGS.level_6_days,
+                    daily_challenge_limit: (Number.isInteger(src.daily_challenge_limit) && src.daily_challenge_limit >= 1)
+                        ? src.daily_challenge_limit
                         : DEFAULT_USER_SETTINGS.daily_challenge_limit,
-                    new_cards_limit: (Number.isInteger(data.new_cards_limit) && data.new_cards_limit >= 0)
-                        ? data.new_cards_limit
+                    new_cards_limit: (Number.isInteger(src.new_cards_limit) && src.new_cards_limit >= 0)
+                        ? src.new_cards_limit
                         : DEFAULT_USER_SETTINGS.new_cards_limit,
-                    exploring_new_db_count: (Number.isInteger(data.exploring_new_db_count) && data.exploring_new_db_count >= 1)
-                        ? data.exploring_new_db_count
+                    exploring_new_db_count: (Number.isInteger(src.exploring_new_db_count) && src.exploring_new_db_count >= 1)
+                        ? src.exploring_new_db_count
                         : DEFAULT_USER_SETTINGS.exploring_new_db_count,
-                    exploring_new_cards_per_db: (Number.isInteger(data.exploring_new_cards_per_db) && data.exploring_new_cards_per_db >= 1)
-                        ? data.exploring_new_cards_per_db
-                        : DEFAULT_USER_SETTINGS.exploring_new_cards_per_db
+                    exploring_new_cards_per_db: (Number.isInteger(src.exploring_new_cards_per_db) && src.exploring_new_cards_per_db >= 1)
+                        ? src.exploring_new_cards_per_db
+                        : DEFAULT_USER_SETTINGS.exploring_new_cards_per_db,
+                    exploring_mode: (extSource?.exploring_mode === 'weighted' || (usedFallback && extLocal.exploring_mode === 'weighted'))
+                        ? 'weighted'
+                        : 'top_dbs',
+                    exploring_weighted_limit: (Number.isInteger(extSource?.exploring_weighted_limit) && extSource.exploring_weighted_limit >= 1)
+                        ? extSource.exploring_weighted_limit
+                        : ((Number.isInteger(extLocal.exploring_weighted_limit) && extLocal.exploring_weighted_limit >= 1)
+                            ? extLocal.exploring_weighted_limit
+                            : DEFAULT_USER_SETTINGS.exploring_weighted_limit),
+                    exploring_excluded_decks: excludedList
                 };
             } else {
                 userSettings = { ...DEFAULT_USER_SETTINGS };
@@ -478,22 +604,161 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    let currentSettingsPage = 'home';
+    let draftExploringMode = 'top_dbs';
+    let draftTheme = 'light';
+    let themeBeforeSettingsAppearance = 'light';
+
+    const SETTINGS_PAGE_META = {
+        home: { title: 'Settings', el: settingsViewHome, isSub: false },
+        srs: { title: 'Study & SRS', el: settingsViewSrs, isSub: true },
+        daily: { title: 'Daily Practice', el: settingsViewDaily, isSub: true },
+        exploration: { title: 'Database Exploration', el: settingsViewExploration, isSub: true },
+        appearance: { title: 'Appearance', el: settingsViewAppearance, isSub: true }
+    };
+
+    function updateSettingsHubSummaries() {
+        if (hubSummarySrs) {
+            hubSummarySrs.textContent = `Win Streak: ${getEffectiveWinningStreak()} • New Streak: ${getEffectiveNewStreak()} • Levels: ${userSettings.level_1_days}-${userSettings.level_6_days}d`;
+        }
+        if (hubSummaryDaily) {
+            hubSummaryDaily.textContent = `Daily Challenge: ${getEffectiveDailyChallengeLimit()} • New Cards: ${getEffectiveNewLimit()}`;
+        }
+        if (hubSummaryExploration) {
+            const excludedLen = getEffectiveExploringExcludedDecks().length;
+            const exclText = excludedLen > 0 ? ` • ${excludedLen} excluded` : '';
+            hubSummaryExploration.textContent = getEffectiveExploringMode() === 'weighted'
+                ? `Weighted Deck (${getEffectiveExploringWeightedLimit()} cards)${exclText}`
+                : `Top ${getEffectiveExploringDbCount()} DBs x ${getEffectiveExploringCardsPerDb()} cards${exclText}`;
+        }
+        if (hubSummaryAppearance) {
+            const activeTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'Dark Mode' : 'Light Mode';
+            hubSummaryAppearance.textContent = `Current theme: ${activeTheme}`;
+        }
+    }
+
+    function setDraftExploringMode(mode) {
+        draftExploringMode = (mode === 'weighted') ? 'weighted' : 'top_dbs';
+        const isWeighted = (draftExploringMode === 'weighted');
+
+        if (choiceExploringWeighted) {
+            choiceExploringWeighted.classList.toggle('selected', isWeighted);
+            choiceExploringWeighted.setAttribute('aria-checked', String(isWeighted));
+        }
+        if (choiceExploringTopDbs) {
+            choiceExploringTopDbs.classList.toggle('selected', !isWeighted);
+            choiceExploringTopDbs.setAttribute('aria-checked', String(!isWeighted));
+        }
+        if (exploringWeightedFields) exploringWeightedFields.style.display = isWeighted ? 'block' : 'none';
+        if (exploringTopDbsFields) exploringTopDbsFields.style.display = isWeighted ? 'none' : 'block';
+    }
+
+    function updateExcludeCountLabel() {
+        if (!settingsExcludeDbList || !settingsExcludeCount) return;
+        const checkedCount = settingsExcludeDbList.querySelectorAll('input[type="checkbox"]:checked').length;
+        settingsExcludeCount.textContent = `${checkedCount} excluded`;
+    }
+
+    function renderSettingsExcludeList() {
+        if (!settingsExcludeDbList) return;
+        settingsExcludeDbList.innerHTML = '';
+        const excludedSet = new Set(getEffectiveExploringExcludedDecks());
+
+        if (availableDecks.length === 0) {
+            settingsExcludeDbList.innerHTML = '<div style="grid-column:1/-1; font-size:0.8rem; color:var(--text-secondary); padding:6px;">No databases available yet.</div>';
+            updateExcludeCountLabel();
+            return;
+        }
+
+        const orderedDecks = [...availableDecks].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+        orderedDecks.forEach(deck => {
+            const label = document.createElement('label');
+            label.className = 'settings-exclude-item';
+            label.title = deck.name;
+
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.value = deck.id;
+            chk.checked = excludedSet.has(deck.id);
+            chk.addEventListener('change', updateExcludeCountLabel);
+
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'settings-exclude-name';
+            nameSpan.textContent = deck.name;
+
+            label.appendChild(chk);
+            label.appendChild(nameSpan);
+            settingsExcludeDbList.appendChild(label);
+        });
+        updateExcludeCountLabel();
+    }
+
+    function setDraftTheme(theme, preview = false) {
+        draftTheme = (theme === 'dark') ? 'dark' : 'light';
+        const isDark = (draftTheme === 'dark');
+        if (choiceThemeLight) {
+            choiceThemeLight.classList.toggle('selected', !isDark);
+            choiceThemeLight.setAttribute('aria-checked', String(!isDark));
+        }
+        if (choiceThemeDark) {
+            choiceThemeDark.classList.toggle('selected', isDark);
+            choiceThemeDark.setAttribute('aria-checked', String(isDark));
+        }
+        if (preview && typeof window.applyAppTheme === 'function') {
+            window.applyAppTheme(draftTheme);
+        }
+    }
+
     function populateSettingsInputs() {
-        settingsWinningStreak.value = userSettings.winning_streak;
+        settingsWinningStreak.value = getEffectiveWinningStreak();
+        settingsNewStreak.value = getEffectiveNewStreak();
         settingsDailyChallengeLimit.value = getEffectiveDailyChallengeLimit();
         settingsNewCardsLimit.value = getEffectiveNewLimit();
         settingsExploringDbCount.value = getEffectiveExploringDbCount();
         settingsExploringCardsPerDb.value = getEffectiveExploringCardsPerDb();
+        settingsExploringWeightedLimit.value = getEffectiveExploringWeightedLimit();
+        setDraftExploringMode(getEffectiveExploringMode());
+        renderSettingsExcludeList();
+        const currTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+        themeBeforeSettingsAppearance = currTheme;
+        setDraftTheme(currTheme, false);
         settingsLevelInputs[1].value = userSettings.level_1_days;
         settingsLevelInputs[2].value = userSettings.level_2_days;
         settingsLevelInputs[3].value = userSettings.level_3_days;
         settingsLevelInputs[4].value = userSettings.level_4_days;
         settingsLevelInputs[5].value = userSettings.level_5_days;
         settingsLevelInputs[6].value = userSettings.level_6_days;
+        updateSettingsHubSummaries();
+    }
+
+    function navigateSettingsPage(pageKey, revertUnsaved = false) {
+        if (revertUnsaved && currentSettingsPage === 'appearance' && draftTheme !== themeBeforeSettingsAppearance) {
+            if (typeof window.applyAppTheme === 'function') {
+                window.applyAppTheme(themeBeforeSettingsAppearance);
+            }
+        }
+        const meta = SETTINGS_PAGE_META[pageKey] || SETTINGS_PAGE_META.home;
+        currentSettingsPage = pageKey in SETTINGS_PAGE_META ? pageKey : 'home';
+
+        Object.values(SETTINGS_PAGE_META).forEach(entry => {
+            if (entry.el) entry.el.classList.toggle('active', entry === meta);
+        });
+
+        if (settingsModalTitle) settingsModalTitle.textContent = meta.title;
+        if (btnSettingsBack) btnSettingsBack.style.display = meta.isSub ? 'inline-flex' : 'none';
+        if (settingsModalActions) settingsModalActions.style.display = meta.isSub ? 'flex' : 'none';
+        settingsStatus.textContent = '';
+
+        if (meta.isSub) {
+            populateSettingsInputs();
+        } else {
+            updateSettingsHubSummaries();
+        }
     }
 
     async function openSettingsModal() {
         if (!currentUser) return;
+        navigateSettingsPage('home', false);
         settingsStatus.textContent = 'Syncing settings from cloud...';
         settingsStatus.style.color = 'var(--text-secondary)';
         populateSettingsInputs();
@@ -507,136 +772,265 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function closeSettingsModal() {
+        if (currentSettingsPage === 'appearance' && draftTheme !== themeBeforeSettingsAppearance) {
+            if (typeof window.applyAppTheme === 'function') {
+                window.applyAppTheme(themeBeforeSettingsAppearance);
+            }
+        }
         settingsModal.style.display = 'none';
+        currentSettingsPage = 'home';
     }
 
     menuSettingsBtn.addEventListener('click', () => {
         closeCornerMenu();
         openSettingsModal();
     });
-    btnSettingsCancel.addEventListener('click', closeSettingsModal);
+    document.querySelectorAll('[data-settings-nav]').forEach(cardBtn => {
+        cardBtn.addEventListener('click', () => {
+            navigateSettingsPage(cardBtn.dataset.settingsNav, false);
+        });
+    });
+    if (btnSettingsBack) {
+        btnSettingsBack.addEventListener('click', () => navigateSettingsPage('home', true));
+    }
+    btnSettingsCancel.addEventListener('click', () => navigateSettingsPage('home', true));
     btnSettingsClose.addEventListener('click', closeSettingsModal);
 
+    [choiceExploringWeighted, choiceExploringTopDbs].forEach(el => {
+        if (!el) return;
+        const modeVal = el === choiceExploringWeighted ? 'weighted' : 'top_dbs';
+        el.addEventListener('click', () => setDraftExploringMode(modeVal));
+        el.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setDraftExploringMode(modeVal);
+            }
+        });
+    });
+
+    [choiceThemeLight, choiceThemeDark].forEach(el => {
+        if (!el) return;
+        const tVal = el === choiceThemeDark ? 'dark' : 'light';
+        el.addEventListener('click', () => setDraftTheme(tVal, true));
+        el.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setDraftTheme(tVal, true);
+            }
+        });
+    });
+
+    async function saveMergedUserSettings(partialUpdates) {
+        const merged = {
+            ...userSettings,
+            ...partialUpdates
+        };
+        saveLocalSettingsExt(merged);
+
+        const basePayload = {
+            user_id: currentUser.id,
+            winning_streak: merged.winning_streak,
+            level_1_days: merged.level_1_days,
+            level_2_days: merged.level_2_days,
+            level_3_days: merged.level_3_days,
+            level_4_days: merged.level_4_days,
+            level_5_days: merged.level_5_days,
+            level_6_days: merged.level_6_days,
+            daily_challenge_limit: merged.daily_challenge_limit,
+            new_cards_limit: merged.new_cards_limit,
+            exploring_new_db_count: merged.exploring_new_db_count,
+            exploring_new_cards_per_db: merged.exploring_new_cards_per_db,
+            updated_at: new Date().toISOString()
+        };
+        const fullPayload = {
+            ...basePayload,
+            new_streak: merged.new_streak,
+            exploring_mode: merged.exploring_mode,
+            exploring_weighted_limit: merged.exploring_weighted_limit,
+            exploring_excluded_decks: merged.exploring_excluded_decks
+        };
+
+        let { error } = await supabase
+            .from('user_settings')
+            .upsert(fullPayload, { onConflict: 'user_id' });
+
+        if (error && isMissingColumnError(error)) {
+            const retry = await supabase
+                .from('user_settings')
+                .upsert(basePayload, { onConflict: 'user_id' });
+            error = retry.error;
+        }
+        if (error) throw error;
+
+        userSettings = merged;
+    }
+
     btnSettingsSave.addEventListener('click', async () => {
-        if (!currentUser) return;
+        if (!currentUser || currentSettingsPage === 'home') return;
 
-        const winningStreak = parseInt(settingsWinningStreak.value, 10);
-        const dailyChallengeLimit = parseInt(settingsDailyChallengeLimit.value, 10);
-        const newCardsLimit = parseInt(settingsNewCardsLimit.value, 10);
-        const exploringDbCount = parseInt(settingsExploringDbCount.value, 10);
-        const exploringCardsPerDb = parseInt(settingsExploringCardsPerDb.value, 10);
-        const l1 = parseInt(settingsLevelInputs[1].value, 10);
-        const l2 = parseInt(settingsLevelInputs[2].value, 10);
-        const l3 = parseInt(settingsLevelInputs[3].value, 10);
-        const l4 = parseInt(settingsLevelInputs[4].value, 10);
-        const l5 = parseInt(settingsLevelInputs[5].value, 10);
-        const l6 = parseInt(settingsLevelInputs[6].value, 10);
-
-        if (Number.isNaN(winningStreak) || winningStreak < 1 || winningStreak > 10) {
-            settingsStatus.textContent = 'Winning Streak must be between 1 and 10.';
-            settingsStatus.style.color = 'var(--btn-fail-bg)';
-            return;
-        }
-        if (Number.isNaN(dailyChallengeLimit) || dailyChallengeLimit < 1 || dailyChallengeLimit > 500) {
-            settingsStatus.textContent = 'Daily Challenge Cards must be between 1 and 500.';
-            settingsStatus.style.color = 'var(--btn-fail-bg)';
-            return;
-        }
-        if (Number.isNaN(newCardsLimit) || newCardsLimit < 0 || newCardsLimit > 200) {
-            settingsStatus.textContent = 'New Cards per Chunk must be between 0 and 200.';
-            settingsStatus.style.color = 'var(--btn-fail-bg)';
-            return;
-        }
-        if (Number.isNaN(exploringDbCount) || exploringDbCount < 1 || exploringDbCount > 50) {
-            settingsStatus.textContent = 'Exploring New DBs must be between 1 and 50.';
-            settingsStatus.style.color = 'var(--btn-fail-bg)';
-            return;
-        }
-        if (Number.isNaN(exploringCardsPerDb) || exploringCardsPerDb < 1 || exploringCardsPerDb > 100) {
-            settingsStatus.textContent = 'Exploring Cards/DB must be between 1 and 100.';
-            settingsStatus.style.color = 'var(--btn-fail-bg)';
-            return;
-        }
-        if ([l1, l2, l3, l4, l5, l6].some(v => Number.isNaN(v) || v < 0)) {
-            settingsStatus.textContent = 'All level day intervals must be 0 or greater.';
-            settingsStatus.style.color = 'var(--btn-fail-bg)';
+        if (currentSettingsPage === 'appearance') {
+            btnSettingsSave.disabled = true;
+            try {
+                if (typeof window.applyAppTheme === 'function') {
+                    window.applyAppTheme(draftTheme);
+                }
+                themeBeforeSettingsAppearance = draftTheme;
+                updateSettingsHubSummaries();
+                navigateSettingsPage('home', false);
+                showToast(`Appearance updated (${draftTheme === 'dark' ? 'Dark Mode' : 'Light Mode'}).`, 'success');
+            } finally {
+                btnSettingsSave.disabled = false;
+            }
             return;
         }
 
-        const prevDailyLimit = getEffectiveDailyChallengeLimit();
-        const prevNewLimit = getEffectiveNewLimit();
-        const prevExploringDbCount = getEffectiveExploringDbCount();
-        const prevExploringCardsPerDb = getEffectiveExploringCardsPerDb();
-        const dailyLimitChanged = (dailyChallengeLimit !== prevDailyLimit);
-        const newLimitChanged = (newCardsLimit !== prevNewLimit);
-        const exploringChanged = (exploringDbCount !== prevExploringDbCount) || (exploringCardsPerDb !== prevExploringCardsPerDb);
+        let partialUpdates = {};
+        let dailyLimitChanged = false;
+        let newLimitChanged = false;
+        let exploringChanged = false;
+
+        if (currentSettingsPage === 'srs') {
+            const winningStreak = parseInt(settingsWinningStreak.value, 10);
+            const newStreak = parseInt(settingsNewStreak.value, 10);
+            const l1 = parseInt(settingsLevelInputs[1].value, 10);
+            const l2 = parseInt(settingsLevelInputs[2].value, 10);
+            const l3 = parseInt(settingsLevelInputs[3].value, 10);
+            const l4 = parseInt(settingsLevelInputs[4].value, 10);
+            const l5 = parseInt(settingsLevelInputs[5].value, 10);
+            const l6 = parseInt(settingsLevelInputs[6].value, 10);
+
+            if (Number.isNaN(winningStreak) || winningStreak < 1 || winningStreak > 10) {
+                settingsStatus.textContent = 'Winning Streak must be between 1 and 10.';
+                settingsStatus.style.color = 'var(--btn-fail-bg)';
+                return;
+            }
+            if (Number.isNaN(newStreak) || newStreak < 1 || newStreak > 10) {
+                settingsStatus.textContent = 'New Streak must be between 1 and 10.';
+                settingsStatus.style.color = 'var(--btn-fail-bg)';
+                return;
+            }
+            if ([l1, l2, l3, l4, l5, l6].some(v => Number.isNaN(v) || v < 0)) {
+                settingsStatus.textContent = 'All level day intervals must be 0 or greater.';
+                settingsStatus.style.color = 'var(--btn-fail-bg)';
+                return;
+            }
+
+            partialUpdates = {
+                winning_streak: winningStreak,
+                new_streak: newStreak,
+                level_1_days: l1,
+                level_2_days: l2,
+                level_3_days: l3,
+                level_4_days: l4,
+                level_5_days: l5,
+                level_6_days: l6
+            };
+        } else if (currentSettingsPage === 'daily') {
+            const dailyChallengeLimit = parseInt(settingsDailyChallengeLimit.value, 10);
+            const newCardsLimit = parseInt(settingsNewCardsLimit.value, 10);
+
+            if (Number.isNaN(dailyChallengeLimit) || dailyChallengeLimit < 1 || dailyChallengeLimit > 500) {
+                settingsStatus.textContent = 'Daily Challenge Limit must be between 1 and 500.';
+                settingsStatus.style.color = 'var(--btn-fail-bg)';
+                return;
+            }
+            if (Number.isNaN(newCardsLimit) || newCardsLimit < 0 || newCardsLimit > 200) {
+                settingsStatus.textContent = 'New Cards Limit must be between 0 and 200.';
+                settingsStatus.style.color = 'var(--btn-fail-bg)';
+                return;
+            }
+
+            dailyLimitChanged = (dailyChallengeLimit !== getEffectiveDailyChallengeLimit());
+            newLimitChanged = (newCardsLimit !== getEffectiveNewLimit());
+            partialUpdates = {
+                daily_challenge_limit: dailyChallengeLimit,
+                new_cards_limit: newCardsLimit
+            };
+        } else if (currentSettingsPage === 'exploration') {
+            const nextMode = draftExploringMode;
+            const weightedLimit = parseInt(settingsExploringWeightedLimit.value, 10);
+            const exploringDbCount = parseInt(settingsExploringDbCount.value, 10);
+            const exploringCardsPerDb = parseInt(settingsExploringCardsPerDb.value, 10);
+            const excludedIds = settingsExcludeDbList
+                ? Array.from(settingsExcludeDbList.querySelectorAll('input[type="checkbox"]:checked')).map(c => c.value).sort()
+                : [];
+
+            if (nextMode === 'weighted' && (Number.isNaN(weightedLimit) || weightedLimit < 1 || weightedLimit > 500)) {
+                settingsStatus.textContent = 'Total Cards Limit must be between 1 and 500.';
+                settingsStatus.style.color = 'var(--btn-fail-bg)';
+                return;
+            }
+            if (nextMode === 'top_dbs' && (Number.isNaN(exploringDbCount) || exploringDbCount < 1 || exploringDbCount > 50)) {
+                settingsStatus.textContent = 'Exploring New DBs must be between 1 and 50.';
+                settingsStatus.style.color = 'var(--btn-fail-bg)';
+                return;
+            }
+            if (nextMode === 'top_dbs' && (Number.isNaN(exploringCardsPerDb) || exploringCardsPerDb < 1 || exploringCardsPerDb > 100)) {
+                settingsStatus.textContent = 'Exploring Cards/DB must be between 1 and 100.';
+                settingsStatus.style.color = 'var(--btn-fail-bg)';
+                return;
+            }
+
+            const prevMode = getEffectiveExploringMode();
+            const prevWeightedLimit = getEffectiveExploringWeightedLimit();
+            const prevDbCount = getEffectiveExploringDbCount();
+            const prevCardsPerDb = getEffectiveExploringCardsPerDb();
+            const prevExcluded = [...getEffectiveExploringExcludedDecks()].sort();
+
+            const safeWeighted = (!Number.isNaN(weightedLimit) && weightedLimit >= 1 && weightedLimit <= 500) ? weightedLimit : prevWeightedLimit;
+            const safeDbCount = (!Number.isNaN(exploringDbCount) && exploringDbCount >= 1 && exploringDbCount <= 50) ? exploringDbCount : prevDbCount;
+            const safeCardsPerDb = (!Number.isNaN(exploringCardsPerDb) && exploringCardsPerDb >= 1 && exploringCardsPerDb <= 100) ? exploringCardsPerDb : prevCardsPerDb;
+
+            exploringChanged = (nextMode !== prevMode)
+                || (nextMode === 'weighted' && safeWeighted !== prevWeightedLimit)
+                || (nextMode === 'top_dbs' && (safeDbCount !== prevDbCount || safeCardsPerDb !== prevCardsPerDb))
+                || JSON.stringify(excludedIds) !== JSON.stringify(prevExcluded);
+
+            partialUpdates = {
+                exploring_mode: nextMode,
+                exploring_weighted_limit: safeWeighted,
+                exploring_new_db_count: safeDbCount,
+                exploring_new_cards_per_db: safeCardsPerDb,
+                exploring_excluded_decks: excludedIds
+            };
+        }
 
         btnSettingsSave.disabled = true;
-        settingsStatus.textContent = 'Saving settings to Supabase...';
+        settingsStatus.textContent = 'Saving settings...';
         settingsStatus.style.color = 'var(--msg-info-text)';
 
         try {
-            const payload = {
-                user_id: currentUser.id,
-                winning_streak: winningStreak,
-                level_1_days: l1,
-                level_2_days: l2,
-                level_3_days: l3,
-                level_4_days: l4,
-                level_5_days: l5,
-                level_6_days: l6,
-                daily_challenge_limit: dailyChallengeLimit,
-                new_cards_limit: newCardsLimit,
-                exploring_new_db_count: exploringDbCount,
-                exploring_new_cards_per_db: exploringCardsPerDb,
-                updated_at: new Date().toISOString()
-            };
-
-            const { error } = await supabase
-                .from('user_settings')
-                .upsert(payload, { onConflict: 'user_id' });
-
-            if (error) throw error;
-
-            userSettings = {
-                winning_streak: winningStreak,
-                level_1_days: l1,
-                level_2_days: l2,
-                level_3_days: l3,
-                level_4_days: l4,
-                level_5_days: l5,
-                level_6_days: l6,
-                daily_challenge_limit: dailyChallengeLimit,
-                new_cards_limit: newCardsLimit,
-                exploring_new_db_count: exploringDbCount,
-                exploring_new_cards_per_db: exploringCardsPerDb
-            };
+            await saveMergedUserSettings(partialUpdates);
 
             const regenLabels = [];
             if (dailyLimitChanged) {
-                settingsStatus.textContent = `Regenerating ${dailyChallengeLimit} Daily Challenge cards...`;
-                await regenerateDailyChallengeForToday(dailyChallengeLimit);
+                settingsStatus.textContent = `Regenerating ${userSettings.daily_challenge_limit} Daily Challenge cards...`;
+                await regenerateDailyChallengeForToday(userSettings.daily_challenge_limit);
                 regenLabels.push('Daily Challenge');
             }
             if (exploringChanged) {
-                settingsStatus.textContent = `Regenerating Exploring New (${exploringDbCount} DBs x ${exploringCardsPerDb})...`;
-                await regenerateExploringNewForToday(exploringDbCount, exploringCardsPerDb);
+                settingsStatus.textContent = 'Regenerating Exploring New deck...';
+                await regenerateExploringNewForToday(
+                    userSettings.exploring_new_db_count,
+                    userSettings.exploring_new_cards_per_db
+                );
                 regenLabels.push('Exploring New');
             }
             if (!dailyLimitChanged && !exploringChanged && newLimitChanged) {
                 renderDeckList();
             }
 
-            closeSettingsModal();
+            updateSettingsHubSummaries();
+            navigateSettingsPage('home', false);
             showToast(
                 regenLabels.length > 0
                     ? `Settings saved & ${regenLabels.join(' + ')} regenerated.`
-                    : 'Settings saved to Supabase.',
+                    : 'Settings saved successfully.',
                 'success'
             );
             if (playerPage.style.display === 'block') {
                 drawFlashcard();
-                setCloudStatus(`Settings updated (Winning Streak: ${userSettings.winning_streak}).`, 'success-message');
+                setCloudStatus(`Settings updated (Winning: ${getEffectiveWinningStreak()}, New: ${getEffectiveNewStreak()}).`, 'success-message');
             }
         } catch (err) {
             settingsStatus.textContent = `Save failed: ${err.message}`;
@@ -1403,6 +1797,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         function createExploringNewCard() {
+            const expMode = getEffectiveExploringMode();
+            const excludedCount = getEffectiveExploringExcludedDecks().length;
+            const exclNote = excludedCount > 0 ? ` (${excludedCount} DB excluded)` : '';
+            if (expMode === 'weighted') {
+                const weightedLimit = getEffectiveExploringWeightedLimit();
+                return createSpecialModeCard({
+                    id: EXPLORING_NEW_ID,
+                    title: 'Exploring New',
+                    fileTag: 'exploring_new',
+                    stateObj: exploringNewState,
+                    defaultTotal: weightedLimit,
+                    tagText: `Weighted (${weightedLimit})`,
+                    tagTitle: `Exploring New: up to ${weightedLimit} weighted New cards (min 1 per eligible DB)${exclNote}`
+                });
+            }
             const dbCount = getEffectiveExploringDbCount();
             const cardsPerDb = getEffectiveExploringCardsPerDb();
             return createSpecialModeCard({
@@ -1412,7 +1821,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 stateObj: exploringNewState,
                 defaultTotal: dbCount * cardsPerDb,
                 tagText: `${dbCount} DBs x ${cardsPerDb}`,
-                tagTitle: `Exploring New: up to ${cardsPerDb} New cards each from top ${dbCount} Due(New) databases`
+                tagTitle: `Exploring New: up to ${cardsPerDb} New cards each from top ${dbCount} Due(New) databases${exclNote}`
             });
         }
 
@@ -1595,8 +2004,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         const exploringChk = Array.from(checkboxes).find(chk => chk.value === EXPLORING_NEW_ID);
         if (exploringChk) {
             const todayStr = getLocalDate();
+            const expMode = getEffectiveExploringMode();
             const dbCount = getEffectiveExploringDbCount();
             const cardsPerDb = getEffectiveExploringCardsPerDb();
+            const weightedLimit = getEffectiveExploringWeightedLimit();
+            const modeLabel = expMode === 'weighted' ? `Weighted (${weightedLimit})` : `${dbCount} DBs x ${cardsPerDb}`;
             if (stickySummaryTitle) stickySummaryTitle.textContent = 'Exploring New Selected';
             if (exploringNewState && exploringNewState.date === todayStr && exploringNewState.selectedIds.length > 0) {
                 const total = exploringNewState.selectedIds.length;
@@ -1604,10 +2016,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (stickySummarySub) {
                     stickySummarySub.textContent = remaining === 0
                         ? `All ${total} New cards completed for today`
-                        : `${remaining} of ${total} New cards remaining today (${dbCount} DBs x ${cardsPerDb})`;
+                        : `${remaining} of ${total} New cards remaining today (${modeLabel})`;
                 }
             } else if (stickySummarySub) {
-                stickySummarySub.textContent = `Up to ${dbCount * cardsPerDb} New cards (${cardsPerDb}/DB from top ${dbCount} Due(New) DBs)`;
+                stickySummarySub.textContent = expMode === 'weighted'
+                    ? `Up to ${weightedLimit} weighted New cards (min 1 per eligible DB)`
+                    : `Up to ${dbCount * cardsPerDb} New cards (${cardsPerDb}/DB from top ${dbCount} Due(New) DBs)`;
             }
             setStartButtonContent('Start Exploring New', false);
             return;
@@ -2431,15 +2845,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function selectExploringNewCards(allCards, todayStr, dbCountOverride = null, cardsPerDbOverride = null) {
+        const expMode = getEffectiveExploringMode();
+        const excludedSet = new Set(getEffectiveExploringExcludedDecks());
         const dbCount = (Number.isInteger(dbCountOverride) && dbCountOverride >= 1)
             ? dbCountOverride
             : getEffectiveExploringDbCount();
         const cardsPerDb = (Number.isInteger(cardsPerDbOverride) && cardsPerDbOverride >= 1)
             ? cardsPerDbOverride
             : getEffectiveExploringCardsPerDb();
+        const weightedLimit = getEffectiveExploringWeightedLimit();
 
         const newByDeck = new Map();
         allCards.forEach(raw => {
+            if (excludedSet.has(raw.deck_key)) return;
             const card = {
                 ...raw,
                 level: Number(raw.level) || 0,
@@ -2455,15 +2873,79 @@ document.addEventListener('DOMContentLoaded', async () => {
             newByDeck.get(card.deck_key).push(card);
         });
 
-        const rankedDecks = Array.from(newByDeck.entries())
-            .sort((a, b) => (b[1].length - a[1].length) || String(a[0]).localeCompare(String(b[0])))
-            .slice(0, dbCount);
+        const sortedGroups = Array.from(newByDeck.entries())
+            .sort((a, b) => (b[1].length - a[1].length) || String(a[0]).localeCompare(String(b[0])));
+
+        if (sortedGroups.length === 0) return [];
 
         const combined = [];
-        rankedDecks.forEach(([, deckNewCards]) => {
-            const picked = shuffleArrayInPlace([...deckNewCards]).slice(0, cardsPerDb);
-            combined.push(...picked);
-        });
+        if (expMode === 'weighted') {
+            const totalAvailable = sortedGroups.reduce((sum, [, list]) => sum + list.length, 0);
+            const target = Math.min(weightedLimit, totalAvailable);
+            if (target <= 0) return [];
+
+            if (target <= sortedGroups.length) {
+                sortedGroups.slice(0, target).forEach(([, deckNewCards]) => {
+                    const picked = shuffleArrayInPlace([...deckNewCards]).slice(0, 1);
+                    combined.push(...picked);
+                });
+            } else {
+                const buckets = sortedGroups.map(([deckKey, list]) => ({
+                    deckKey,
+                    cards: list,
+                    weight: list.length,
+                    alloc: 1
+                }));
+                let remaining = target - buckets.length;
+
+                while (remaining > 0) {
+                    const expandable = buckets.filter(b => b.alloc < b.cards.length);
+                    if (expandable.length === 0) break;
+
+                    const weightSum = expandable.reduce((sum, b) => sum + b.weight, 0);
+                    const baseRemaining = remaining;
+                    let addedThisPass = 0;
+
+                    const remainders = expandable.map(b => {
+                        const exactShare = (baseRemaining * b.weight) / weightSum;
+                        const capLeft = b.cards.length - b.alloc;
+                        const floorTake = Math.min(capLeft, Math.floor(exactShare));
+                        b.alloc += floorTake;
+                        addedThisPass += floorTake;
+                        return {
+                            bucket: b,
+                            frac: exactShare - Math.floor(exactShare)
+                        };
+                    });
+
+                    remaining -= addedThisPass;
+                    if (remaining > 0) {
+                        remainders.sort((a, b) => (b.frac - a.frac) || (b.bucket.weight - a.bucket.weight));
+                        let progressed = false;
+                        for (const item of remainders) {
+                            if (remaining <= 0) break;
+                            if (item.bucket.alloc < item.bucket.cards.length) {
+                                item.bucket.alloc += 1;
+                                remaining -= 1;
+                                progressed = true;
+                            }
+                        }
+                        if (!progressed) break;
+                    }
+                }
+
+                buckets.forEach(b => {
+                    const picked = shuffleArrayInPlace([...b.cards]).slice(0, b.alloc);
+                    combined.push(...picked);
+                });
+            }
+        } else {
+            const rankedDecks = sortedGroups.slice(0, dbCount);
+            rankedDecks.forEach(([, deckNewCards]) => {
+                const picked = shuffleArrayInPlace([...deckNewCards]).slice(0, cardsPerDb);
+                combined.push(...picked);
+            });
+        }
 
         return shuffleArrayInPlace(combined);
     }
@@ -3090,7 +3572,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const processedItem = combinedDueQueue.shift();
         const isNewCard = (currentItem.level === 0 && currentItem.score === 0);
 
-        const S = userSettings.winning_streak || 2;
+        const S = isNewCard ? getEffectiveNewStreak() : getEffectiveWinningStreak();
         const todayStrAtStart = getLocalDate();
         const wasDueToday = (currentItem.next_review || todayStrAtStart) <= todayStrAtStart;
         const wasDueOld = wasDueToday && !isNewCard;
@@ -3419,7 +3901,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const deckName = selectedDecks.find(d => d.id === currentItem.deck_key)?.name
             || availableDecks.find(d => d.id === currentItem.deck_key)?.name
             || 'Unknown Deck';
-        ctx.fillText(`Mode: Q -> A | Deck: ${deckName} | Streak: ${userSettings.winning_streak}`, 20, 26);
+        const isCurNew = (currentItem.level === 0 && currentItem.score === 0);
+        const activeStreak = isCurNew ? getEffectiveNewStreak() : getEffectiveWinningStreak();
+        ctx.fillText(`Mode: Q -> A | Deck: ${deckName} | Streak: ${activeStreak}`, 20, 26);
 
         const qText = currentItem.question;
         const aText = currentItem.answer;
@@ -3840,7 +4324,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
             if (settingsModal.style.display === 'flex') {
-                closeSettingsModal();
+                if (currentSettingsPage !== 'home') {
+                    navigateSettingsPage('home', true);
+                } else {
+                    closeSettingsModal();
+                }
                 return;
             }
             if (observationModal.style.display === 'flex') {

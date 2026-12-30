@@ -61,6 +61,7 @@ create table if not exists public.user_settings (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null unique references auth.users(id) on delete cascade,
   winning_streak integer not null default 2 check (winning_streak >= 1 and winning_streak <= 10),
+  new_streak integer not null default 2 check (new_streak >= 1 and new_streak <= 10),
   level_1_days integer not null default 1 check (level_1_days >= 0),
   level_2_days integer not null default 2 check (level_2_days >= 0),
   level_3_days integer not null default 5 check (level_3_days >= 0),
@@ -71,9 +72,15 @@ create table if not exists public.user_settings (
   new_cards_limit integer not null default 5 check (new_cards_limit >= 0 and new_cards_limit <= 200),
   exploring_new_db_count integer not null default 3 check (exploring_new_db_count >= 1 and exploring_new_db_count <= 50),
   exploring_new_cards_per_db integer not null default 10 check (exploring_new_cards_per_db >= 1 and exploring_new_cards_per_db <= 100),
+  exploring_mode text not null default 'top_dbs' check (exploring_mode in ('top_dbs', 'weighted')),
+  exploring_weighted_limit integer not null default 30 check (exploring_weighted_limit >= 1 and exploring_weighted_limit <= 500),
+  exploring_excluded_decks jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.user_settings
+  add column if not exists new_streak integer not null default 2 check (new_streak >= 1 and new_streak <= 10);
 
 alter table public.user_settings
   add column if not exists daily_challenge_limit integer not null default 100 check (daily_challenge_limit >= 1 and daily_challenge_limit <= 500);
@@ -86,6 +93,15 @@ alter table public.user_settings
 
 alter table public.user_settings
   add column if not exists exploring_new_cards_per_db integer not null default 10 check (exploring_new_cards_per_db >= 1 and exploring_new_cards_per_db <= 100);
+
+alter table public.user_settings
+  add column if not exists exploring_mode text not null default 'top_dbs' check (exploring_mode in ('top_dbs', 'weighted'));
+
+alter table public.user_settings
+  add column if not exists exploring_weighted_limit integer not null default 30 check (exploring_weighted_limit >= 1 and exploring_weighted_limit <= 500);
+
+alter table public.user_settings
+  add column if not exists exploring_excluded_decks jsonb not null default '[]'::jsonb;
 
 alter table public.user_settings enable row level security;
 
