@@ -157,6 +157,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const exploringWeightedFields = document.getElementById('exploring-weighted-fields');
     const exploringTopDbsFields = document.getElementById('exploring-topdbs-fields');
     const settingsExcludeDbList = document.getElementById('settings-exclude-db-list');
+    const settingsExcludeDropdownBtn = document.getElementById('settings-exclude-dropdown-btn');
     const settingsExcludeCount = document.getElementById('settings-exclude-count');
     const choiceThemeLight = document.getElementById('choice-theme-light');
     const choiceThemeDark = document.getElementById('choice-theme-dark');
@@ -200,6 +201,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const showAnswerBtn = document.getElementById('show-answer-btn');
     const rapidPassBtn = document.getElementById('btn-rapid-pass');
     const addGkBtn = document.getElementById('add-gk-btn');
+    const moveGkBtn = document.getElementById('move-gk-btn');
     const editGkBtn = document.getElementById('edit-gk-btn');
     const loadMoreBtn = document.getElementById('load-more-btn');
     const mainControls = document.getElementById('main-controls');
@@ -210,7 +212,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const modalTitle = document.getElementById('modal-title');
     const modalInput = document.getElementById('modal-input');
     const modalDeckSelectContainer = document.getElementById('modal-deck-select-container');
+    const modalDeckSelectLabel = document.getElementById('modal-deck-select-label');
     const modalDeckSelect = document.getElementById('modal-deck-select');
+    const moveCardPreview = document.getElementById('move-card-preview');
     const btnModalSave = document.getElementById('btn-modal-save');
     const btnModalCancel = document.getElementById('btn-modal-cancel');
 
@@ -647,10 +651,26 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (exploringTopDbsFields) exploringTopDbsFields.style.display = isWeighted ? 'none' : 'block';
     }
 
+    function setExcludeDropdownOpen(isOpen) {
+        if (!settingsExcludeDbList || !settingsExcludeDropdownBtn) return;
+        settingsExcludeDbList.classList.toggle('open', !!isOpen);
+        settingsExcludeDropdownBtn.setAttribute('aria-expanded', String(!!isOpen));
+    }
+
     function updateExcludeCountLabel() {
         if (!settingsExcludeDbList || !settingsExcludeCount) return;
-        const checkedCount = settingsExcludeDbList.querySelectorAll('input[type="checkbox"]:checked').length;
-        settingsExcludeCount.textContent = `${checkedCount} excluded`;
+        const checkedBoxes = Array.from(settingsExcludeDbList.querySelectorAll('input[type="checkbox"]:checked'));
+        const names = checkedBoxes.map(chk => chk.dataset.name || chk.value);
+        if (names.length === 0) {
+            settingsExcludeCount.textContent = 'None excluded';
+            if (settingsExcludeDropdownBtn) settingsExcludeDropdownBtn.title = 'Click to exclude databases';
+        } else if (names.length === 1) {
+            settingsExcludeCount.textContent = names[0];
+            if (settingsExcludeDropdownBtn) settingsExcludeDropdownBtn.title = names[0];
+        } else {
+            settingsExcludeCount.textContent = `${names.length} excluded`;
+            if (settingsExcludeDropdownBtn) settingsExcludeDropdownBtn.title = names.join(', ');
+        }
     }
 
     function renderSettingsExcludeList() {
@@ -659,7 +679,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const excludedSet = new Set(getEffectiveExploringExcludedDecks());
 
         if (availableDecks.length === 0) {
-            settingsExcludeDbList.innerHTML = '<div style="grid-column:1/-1; font-size:0.8rem; color:var(--text-secondary); padding:6px;">No databases available yet.</div>';
+            settingsExcludeDbList.innerHTML = '<div style="grid-column:1/-1; font-size:0.78rem; color:var(--text-secondary); padding:4px;">No databases available yet.</div>';
             updateExcludeCountLabel();
             return;
         }
@@ -673,6 +693,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const chk = document.createElement('input');
             chk.type = 'checkbox';
             chk.value = deck.id;
+            chk.dataset.name = deck.name;
             chk.checked = excludedSet.has(deck.id);
             chk.addEventListener('change', updateExcludeCountLabel);
 
@@ -779,6 +800,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const key = (pageKey in SETTINGS_PAGE_META) ? pageKey : 'srs';
         const meta = SETTINGS_PAGE_META[key];
         currentSettingsPage = key;
+        setExcludeDropdownOpen(false);
 
         if (settingsSearchInput && settingsSearchInput.value.trim()) {
             settingsSearchInput.value = '';
@@ -813,12 +835,28 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function closeSettingsModal(revertAppearance = true) {
+        setExcludeDropdownOpen(false);
         if (revertAppearance && draftTheme !== themeBeforeSettingsAppearance) {
             if (typeof window.applyAppTheme === 'function') {
                 window.applyAppTheme(themeBeforeSettingsAppearance);
             }
         }
         settingsModal.style.display = 'none';
+    }
+
+    if (settingsExcludeDropdownBtn) {
+        settingsExcludeDropdownBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isOpen = settingsExcludeDbList && settingsExcludeDbList.classList.contains('open');
+            setExcludeDropdownOpen(!isOpen);
+        });
+    }
+    if (settingsModal) {
+        settingsModal.addEventListener('click', (e) => {
+            if (!e.target.closest('.settings-exclude-card')) {
+                setExcludeDropdownOpen(false);
+            }
+        });
     }
 
     menuSettingsBtn.addEventListener('click', () => {
@@ -3496,10 +3534,64 @@ document.addEventListener('DOMContentLoaded', async () => {
         return { question: q, answer: a };
     }
 
+    function populateModalDeckSelect(decksList) {
+        modalDeckSelect.innerHTML = '';
+        (decksList || []).forEach(deck => {
+            const opt = document.createElement('option');
+            opt.value = deck.id;
+            opt.textContent = deck.name;
+            modalDeckSelect.appendChild(opt);
+        });
+    }
+
     function openModal(mode, text = '') {
         modalMode = mode;
+        btnModalSave.disabled = false;
+
+        if (mode === 'move') {
+            if (!currentItem) return;
+            const destinationDecks = availableDecks
+                .filter(d => d.id !== currentItem.deck_key)
+                .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+            if (destinationDecks.length === 0) {
+                showToast('No other database available to move this card into.', 'error');
+                return;
+            }
+            modalTitle.textContent = 'Move GK';
+            if (modalDeckSelectLabel) modalDeckSelectLabel.textContent = 'Select Destination Database';
+            populateModalDeckSelect(destinationDecks);
+            modalDeckSelectContainer.style.display = 'block';
+            modalInput.style.display = 'none';
+            if (moveCardPreview) {
+                moveCardPreview.textContent = currentItem.question || '';
+                moveCardPreview.style.display = 'block';
+            }
+            btnModalSave.textContent = 'OK';
+            gkModal.style.display = 'flex';
+            modalDeckSelect.focus();
+            return;
+        }
+
+        if (moveCardPreview) moveCardPreview.style.display = 'none';
+        modalInput.style.display = 'block';
+        btnModalSave.textContent = 'Save';
         modalTitle.textContent = mode === 'add' ? 'Add New GK' : 'Edit GK';
         modalInput.value = text;
+        if (modalDeckSelectLabel) modalDeckSelectLabel.textContent = 'Select Target Database';
+
+        if (mode === 'add') {
+            const addDecks = isSpecialChallengeActive()
+                ? (availableDecks.filter(d => d.file === 'personal').length > 0
+                    ? availableDecks.filter(d => d.file === 'personal')
+                    : availableDecks)
+                : selectedDecks;
+            const prevDeckId = modalDeckSelect.value;
+            populateModalDeckSelect(addDecks);
+            if (prevDeckId && addDecks.some(d => d.id === prevDeckId)) {
+                modalDeckSelect.value = prevDeckId;
+            }
+        }
+
         modalDeckSelectContainer.style.display = mode === 'add' ? 'block' : 'none';
         gkModal.style.display = 'flex';
         modalInput.focus();
@@ -3513,6 +3605,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     addGkBtn.addEventListener('click', () => openModal('add'));
+    if (moveGkBtn) {
+        moveGkBtn.addEventListener('click', () => {
+            if (!currentItem) return;
+            openModal('move');
+        });
+    }
     editGkBtn.addEventListener('click', () => {
         if (!currentItem) return;
         openModal('edit', `${currentItem.question} > ${currentItem.answer}`);
@@ -3523,7 +3621,65 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (modalMode === 'edit') drawFlashcard();
     });
 
-    btnModalSave.addEventListener('click', () => {
+    btnModalSave.addEventListener('click', async () => {
+        if (modalMode === 'move') {
+            if (!currentUser || !currentItem) return;
+            const targetDeckKey = modalDeckSelect.value;
+            const destDeck = availableDecks.find(d => d.id === targetDeckKey);
+            if (!destDeck || targetDeckKey === currentItem.deck_key) {
+                showToast('Please select a valid destination database.', 'error');
+                return;
+            }
+
+            btnModalSave.disabled = true;
+            btnModalSave.textContent = 'Moving...';
+            try {
+                if (pendingSaves.length > 0) {
+                    await Promise.allSettled(pendingSaves);
+                }
+                await importDeckForUserIfNeeded(destDeck);
+
+                const movingCard = currentItem;
+                const { error } = await supabase
+                    .from('user_flashcards')
+                    .update({
+                        deck_key: destDeck.id,
+                        updated_at: new Date().toISOString()
+                    })
+                    .eq('id', movingCard.id)
+                    .eq('user_id', currentUser.id);
+
+                if (error) throw error;
+
+                movingCard.deck_key = destDeck.id;
+                const staysInCurrentSession = isSpecialChallengeActive() || selectedDecks.some(d => d.id === destDeck.id);
+
+                if (staysInCurrentSession) {
+                    drawFlashcard();
+                } else {
+                    const todayStr = getLocalDate();
+                    const wasDueToday = (movingCard.next_review || todayStr) <= todayStr;
+                    combinedDueQueue = combinedDueQueue.filter(c => c.id !== movingCard.id);
+                    globalTotalCards = Math.max(0, globalTotalCards - 1);
+                    if (wasDueToday) {
+                        globalTotalDue = Math.max(0, globalTotalDue - 1);
+                    }
+                    updateBoard();
+                    nextCard();
+                }
+
+                gkModal.style.display = 'none';
+                setCloudStatus(`Moved card to "${destDeck.name}".`, 'success-message');
+                showToast(`Card moved to "${destDeck.name}".`, 'success');
+            } catch (err) {
+                showToast(`Move failed: ${err.message}`, 'error');
+            } finally {
+                btnModalSave.disabled = false;
+                btnModalSave.textContent = 'OK';
+            }
+            return;
+        }
+
         const parsedData = parseModalText(modalInput.value);
         if (!parsedData) {
             showToast("Invalid format or empty input. Use 'Question > Answer' format.", 'error');
@@ -3837,6 +3993,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 feedbackBtns2.style.display = 'none';
                 showAnswerBtn.style.display = 'none';
                 deleteBtn.style.display = 'none';
+                if (moveGkBtn) moveGkBtn.style.display = 'none';
 
                 if (globalTotalCards > 0 && !isSpecialChallengeActive()) {
                     loadMoreBtn.style.display = 'inline-flex';
@@ -3860,6 +4017,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             showAnswerBtn.style.display = 'inline-flex';
             deleteBtn.style.display = 'inline-flex';
+            if (moveGkBtn) moveGkBtn.style.display = 'inline-flex';
             loadMoreBtn.style.display = 'none';
             if (rapidPassBtn) rapidPassBtn.style.display = 'none';
 
